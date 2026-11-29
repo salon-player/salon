@@ -150,6 +150,9 @@ const STRINGS = {
     pathState: "Kolejka, historia i silnik",
     pathCache: "Pamięć podręczna",
     portableNote: "Tryb przenośny: wszystkie dane są w jednym katalogu.",
+    previous: "Poprzedni utwór",
+    notify: "Powiadamiaj o kolejnym utworze",
+    notifyHint: "Powiadomienie systemowe, gdy nowy utwór zaczyna grać, a okno Salonu jest w tle. Odtwarzaniem można też sterować z panelu multimediów systemu i klawiszami multimedialnymi.",
   },
   en: {
     device: "Music for your Yamaha receiver",
@@ -300,6 +303,9 @@ const STRINGS = {
     pathState: "Queue, history and engine",
     pathCache: "Cache",
     portableNote: "Portable mode: all data is kept in one folder.",
+    previous: "Previous piece",
+    notify: "Notify about the next piece",
+    notifyHint: "A system notification when a new piece starts while the Salon window is in the background. Playback can also be controlled from the system media panel and media keys.",
   },
 };
 const SUGGESTION_LIST = {

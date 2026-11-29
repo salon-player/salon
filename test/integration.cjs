@@ -172,8 +172,23 @@ const listen = async (port, host, handler) => {
   await page.locator('.result [data-act="end"]').first().click();
   await page.locator("#queue .row").first().waitFor();
   assert.equal(await page.locator("#queue .row").count(), 1);
-  await page.locator("#skip").click();
+  // Next from the system media controls: the page's media session belongs to Salon.
+  assert(await playerPage.evaluate(() => Object.hasOwn(navigator.mediaSession, "setActionHandler")));
+  // With the panel in the background, the next piece is announced by a notification.
+  await page.evaluate(() => (document.hasFocus = () => false));
+  await playerPage.evaluate(() => window.postMessage({ salon: "media", action: "nexttrack" }, location.origin));
   await playerPage.waitForURL("https://www.youtube.com/watch?v=BBBBBBBBBBB", { timeout: 8000 });
+  const worker =
+    context.serviceWorkers().find((w) => w.url().includes(id)) ||
+    (await context.waitForEvent("serviceworker", { predicate: (w) => w.url().includes(id) }));
+  let shown = {};
+  for (let i = 0; i < 20 && !shown["salon-now"]; i++) {
+    shown = await worker.evaluate(() => chrome.notifications.getAll());
+    await page.waitForTimeout(200);
+  }
+  assert(shown["salon-now"], "the new piece was not announced");
+  await page.evaluate(() => delete document.hasFocus);
+  console.log("System next and notification work");
   await statusIs("Kolejka zakończona", 12000);
   await page.waitForFunction(() => document.querySelectorAll("#history .row").length === 2);
   console.log("Queue advanced and finished");
@@ -189,6 +204,12 @@ const listen = async (port, host, handler) => {
   const localPlayer = await opened;
   await localPlayer.waitForURL("https://www.youtube.com/watch?v=AAAAAAAAAAA", { timeout: 8000 });
   await statusIs("Na głośnikach laptopa");
+  // Previous goes back to B, played last, and puts A back at the top of the queue.
+  await page.locator("#prev").click();
+  await localPlayer.waitForURL("https://www.youtube.com/watch?v=BBBBBBBBBBB", { timeout: 8000 });
+  // B is short; when it ends, A comes back from the queue.
+  await localPlayer.waitForURL("https://www.youtube.com/watch?v=AAAAAAAAAAA", { timeout: 12000 });
+  console.log("Previous works");
   const closed = localPlayer.isClosed()
     ? Promise.resolve()
     : localPlayer.waitForEvent("close", { timeout: 8000 });

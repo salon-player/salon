@@ -6,12 +6,14 @@ let key = "";
 // Kept between runs by the backend (see store.go):
 // settings are the user's choices, state is what to restore on the next start,
 // history is what was played, newest first.
-let settings = { language: "auto", theme: "auto", restoreQueue: true, resume: true, keepHistory: true, receiver: null };
+let settings = { language: "auto", theme: "auto", restoreQueue: true, resume: true, keepHistory: true, notify: true, receiver: null };
 const state = { queue: [], searches: [], repeat: false, filter: "", output: "", now: null };
 let history = [];
 let places = null;
 let cacheBytes = 0;
 const HISTORY_LIMIT = 500;
+// Pieces played in this run, newest last, for "previous".
+const played = [];
 const THEMES = { auto: ["auto", "themeAuto"], dark: ["moon", "themeDark"], light: ["sun", "themeLight"] };
 // A playback session: { kind: "video" | "file", id, backend, local, receiver }.
 let session = null;
@@ -617,6 +619,7 @@ function controls() {
   $("devices").disabled = !idle;
   $("stop").disabled = !playing;
   $("skip").disabled = !(playing && session.kind === "video");
+  $("prev").disabled = !(playing && session.kind === "video");
   $("show").disabled = !(playing && session.kind === "video");
   $("mp3").disabled = busy;
   const paused = !now || now.paused;
@@ -690,6 +693,19 @@ function begin(entry) {
   lastProgress = Date.now();
   rememberNow();
   showNow();
+  announce(entry);
+}
+// Tells about the new piece with a system notification while Salon is in the background.
+function announce(entry) {
+  if (!settings.notify || session?.kind !== "video" || (!document.hidden && document.hasFocus())) return;
+  bridge({
+    action: "notify",
+    session: session.id,
+    videoId: entry.id,
+    title: entry.title,
+    channel: entry.channel,
+    next: state.queue[0]?.title || "",
+  }).catch(() => {});
 }
 async function load(entry) {
   begin(entry);
@@ -704,7 +720,21 @@ function retire() {
   if (!now?.item || now.file) return;
   const done = { ...plain(now.item), seconds: now.item.seconds || Math.round(now.duration) };
   remember(done);
+  played.push(done);
+  if (played.length > 100) played.shift();
   if (state.repeat) state.queue.push({ ...done, uid: crypto.randomUUID() });
+}
+// Goes back to the previous piece, or to the start of this one after its first seconds.
+async function previous() {
+  if (session?.kind !== "video" || !now || busy) return;
+  const before = (now.time || 0) <= 5 ? played.pop() || history.find((item) => item.id !== now.item.id) : null;
+  if (!before) {
+    bridge({ action: "control", session: session.id, cmd: "seek", value: 0 }).catch(() => {});
+    return;
+  }
+  state.queue.unshift({ ...plain(now.item), uid: crypto.randomUUID() });
+  await load(track(before));
+  changed();
 }
 async function advance() {
   if (session?.kind !== "video") return;
@@ -788,6 +818,7 @@ async function playFile(file) {
       };
       session = s;
       now = { item, file: true, audio: true, time: 0, duration: 0, paused: false };
+      if (navigator.mediaSession) navigator.mediaSession.metadata = new MediaMetadata({ title: item.title, artist: "Salon" });
       await s.audio.play();
       status(t("onSpeakers"), "on");
     } else {
@@ -860,6 +891,13 @@ function onPlayer(event) {
   if (event.event === "stopped") {
     session = null;
     stopAll(event.message);
+    return;
+  }
+  // Next, previous and stop from the system media controls or the notification.
+  if (event.event === "media") {
+    if (event.action === "nexttrack") advance();
+    else if (event.action === "previoustrack") previous();
+    else if (event.action === "stop") stopAll();
     return;
   }
   if (!now || event.videoId !== now.item.id) return;
@@ -936,6 +974,7 @@ $("devices").onchange = () => {
 $("mp3").onchange = () => playFile($("mp3").files[0]);
 $("playpause").onclick = togglePause;
 $("skip").onclick = () => advance();
+$("prev").onclick = () => previous();
 $("stop").onclick = () => session && stopAll();
 $("show").onclick = () => session?.kind === "video" && bridge({ action: "show", session: session.id }).catch((e) => status(e.message, "error"));
 $("seek").addEventListener("change", () => {
@@ -976,6 +1015,7 @@ function size(bytes) {
   return `${n.toLocaleString(lang === "pl" ? "pl-PL" : "en-US", { maximumFractionDigits: 1 })} ${units[i]}`;
 }
 function renderPrefs() {
+  $("prefNotify").checked = settings.notify;
   $("prefLanguage").value = settings.language;
   $("prefTheme").value = settings.theme;
   $("prefRestore").checked = settings.restoreQueue;
@@ -1026,6 +1066,7 @@ $("prefTheme").onchange = () =>
   });
 $("prefRestore").onchange = () => changeSetting(() => (settings.restoreQueue = $("prefRestore").checked));
 $("prefResume").onchange = () => changeSetting(() => (settings.resume = $("prefResume").checked));
+$("prefNotify").onchange = () => changeSetting(() => (settings.notify = $("prefNotify").checked));
 $("prefHistory").onchange = () =>
   changeSetting(() => (settings.keepHistory = $("prefHistory").checked)).then(() => view.kind === "history" && renderResults());
 $("forgetReceiver").onclick = async () => {
@@ -1052,6 +1093,13 @@ $("clearCache").onclick = async () => {
   }
   renderPrefs();
 };
+// The panel itself plays local MP3 files; system controls then reach it directly.
+if (navigator.mediaSession) {
+  const media = navigator.mediaSession;
+  media.setActionHandler("play", () => session?.audio && now?.paused && togglePause());
+  media.setActionHandler("pause", () => session?.audio && !now?.paused && togglePause());
+  media.setActionHandler("stop", () => session && stopAll());
+}
 $("prefs").addEventListener("click", (e) => e.target === $("prefs") && $("prefs").close());
 document.addEventListener("keydown", (e) => {
   const typing = e.target.closest?.("input, select, textarea, [contenteditable]");

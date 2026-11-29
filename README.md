@@ -15,8 +15,9 @@ Salon runs on Windows x64 and Linux x86-64. It opens a single window built on it
 - **Queue overview**: predicted start time of every piece, total length, end time, the longest piece, long forms, repeated pieces and the share of each channel. Reorder by dragging, shuffle or repeat.
 - **Listening history** grouped by day, with the time each piece was played and how many times. Every entry can be played again, played next or added to the queue.
 - **Picks up where you left off**: the queue, recent searches, the chosen output and search filter come back on the next start. A piece interrupted by closing Salon returns to the top of the queue and continues from where it stopped.
-- **Settings** (the gear in the top right corner): language, theme, restoring the queue, resuming, keeping history, forgetting the saved receiver, clearing history, recent searches and saved search results.
-- **Playback bar** with pause (also the space bar), next, stop and seek. YouTube plays in a separate minimised player window; **Show video** brings it up.
+- **Settings** (the gear in the top right corner): language, theme, restoring the queue, resuming, notifications, keeping history, forgetting the saved receiver, clearing history, recent searches and saved search results.
+- **Playback bar** with pause (also the space bar), previous, next, stop and seek. YouTube plays in a separate minimised player window; **Show video** brings it up.
+- **System media controls**: play, pause, next and previous from the media panel of the system (MPRIS on Linux, the Windows media overlay) and the keyboard's media keys. Next and previous follow Salon's queue, not YouTube's suggestions. While the Salon window is in the background, a system notification shows each new piece, with a button for the next one.
 - **Output**: laptop speakers or a Yamaha receiver over DLNA. The receiver is woken up automatically, and the music reaches it as one continuous MP3 stream (44.1 kHz, 192 kb/s) across tracks.
 - **MP3 file** playback for local files up to 64 MiB.
 - Dark, light or automatic theme, in English or Polish. The language follows the system unless chosen in the settings; `SALON_LANG=en` or `SALON_LANG=pl` overrides both.

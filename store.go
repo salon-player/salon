@@ -141,11 +141,12 @@ type Settings struct {
 	RestoreQueue bool      `json:"restoreQueue"`
 	Resume       bool      `json:"resume"`
 	KeepHistory  bool      `json:"keepHistory"`
+	Notify       bool      `json:"notify"`
 	Receiver     *Receiver `json:"receiver"`
 }
 
 func defaultSettings() Settings {
-	return Settings{Language: "auto", Theme: "auto", RestoreQueue: true, Resume: true, KeepHistory: true}
+	return Settings{Language: "auto", Theme: "auto", RestoreQueue: true, Resume: true, KeepHistory: true, Notify: true}
 }
 
 func (s *Settings) clean() {

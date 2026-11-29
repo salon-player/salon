@@ -36,6 +36,11 @@
       ad: ad(),
     });
   }, 1000);
+  // Next, previous and stop from the system media controls (see session.js).
+  window.addEventListener("message", (e) => {
+    if (e.source === window && e.data?.salon === "media")
+      send("media", { media: String(e.data.action) });
+  });
   chrome.runtime.onMessage.addListener((msg) => {
     if (msg.target !== "player") return;
     const m = media();

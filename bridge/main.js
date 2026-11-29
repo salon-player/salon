@@ -11,6 +11,8 @@ const TEXT = {
     badTrack: "Nieprawidłowy adres utworu.",
     unknown: "Nieznane polecenie.",
     closed: "Zamknięto okno odtwarzacza",
+    upNext: "Następnie: ",
+    next: "Następny utwór",
   },
   en: {
     badSession: "Invalid playback session.",
@@ -20,6 +22,8 @@ const TEXT = {
     badTrack: "Invalid track address.",
     unknown: "Unknown command.",
     closed: "The player window was closed",
+    upNext: "Up next: ",
+    next: "Next piece",
   },
 };
 const say = (lang, key) => (TEXT[lang] || TEXT.en)[key];
@@ -88,6 +92,7 @@ async function finish(s, message) {
     if (!s.local) await backend(s, "/stop/" + s.id);
   } catch {}
   await chrome.windows.remove(s.window).catch(() => {});
+  chrome.notifications.clear(NOTIFICATION).catch(() => {});
   if (message) emit({ event: "stopped", id: s.id, message });
 }
 
@@ -172,6 +177,54 @@ async function start(msg, sender) {
   }
 }
 
+// A notification about the piece that has just started, shown by the system
+// (libnotify on Linux, the Windows notification centre). One at a time.
+const NOTIFICATION = "salon-now";
+async function picture(videoId) {
+  if (/^[\w-]{11}$/.test(videoId)) {
+    try {
+      const resp = await fetch(`https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`);
+      if (resp.ok) {
+        const bytes = new Uint8Array(await resp.arrayBuffer());
+        let text = "";
+        for (let i = 0; i < bytes.length; i += 0x8000)
+          text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+        return "data:image/jpeg;base64," + btoa(text);
+      }
+    } catch {}
+  }
+  return chrome.runtime.getURL("icon-128.png");
+}
+async function notify(s, msg) {
+  const title = String(msg.title || "").slice(0, 200);
+  if (!title) return;
+  const next = String(msg.next || "").slice(0, 200);
+  await chrome.notifications.clear(NOTIFICATION).catch(() => {});
+  await chrome.notifications.create(NOTIFICATION, {
+    type: "basic",
+    iconUrl: await picture(msg.videoId),
+    title,
+    message: String(msg.channel || "").slice(0, 200),
+    contextMessage: next ? say(s.lang, "upNext") + next : "Salon",
+    buttons: next ? [{ title: say(s.lang, "next") }] : [],
+    silent: true,
+  });
+}
+chrome.notifications.onClicked.addListener(async (id) => {
+  if (id !== NOTIFICATION) return;
+  chrome.notifications.clear(id);
+  const s = await state();
+  if (!s) return;
+  const panel = await chrome.tabs.get(s.panel).catch(() => null);
+  if (panel) await chrome.windows.update(panel.windowId, { focused: true }).catch(() => {});
+});
+chrome.notifications.onButtonClicked.addListener(async (id) => {
+  if (id !== NOTIFICATION) return;
+  chrome.notifications.clear(id);
+  const s = await state();
+  if (s) emit({ event: "media", id: s.id, action: "nexttrack" });
+});
+
 async function command(msg, sender) {
   if (msg.action === "start") return start(msg, sender);
   const s = await state();
@@ -198,6 +251,9 @@ async function command(msg, sender) {
         width: 960,
         height: 600,
       });
+      return { ok: true };
+    case "notify":
+      await notify(s, msg);
       return { ok: true };
     case "stop":
       await finish(s, msg.message || null);
@@ -229,6 +285,8 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         });
       if (msg.action === "ended")
         emit({ event: "ended", id: s.id, videoId: msg.videoId });
+      if (msg.action === "media" && ["nexttrack", "previoustrack", "stop"].includes(msg.media))
+        emit({ event: "media", id: s.id, action: msg.media });
     }
     if (
       sender.url === chrome.runtime.getURL("audio.html") &&

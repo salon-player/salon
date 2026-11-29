@@ -13,6 +13,7 @@
         <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="none" /></symbol>
         <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5.5v13M16 5.5v13" /></symbol>
         <symbol id="i-next" viewBox="0 0 24 24"><path d="M6 6l9 6-9 6zM18 6v12" /></symbol>
+        <symbol id="i-prev" viewBox="0 0 24 24"><path d="M18 6l-9 6 9 6zM6 6v12" /></symbol>
         <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="1.5" /></symbol>
         <symbol id="i-first" viewBox="0 0 24 24"><path d="M5 5h14M12 19V9M7.5 13.5 12 9l4.5 4.5" /></symbol>
         <symbol id="i-last" viewBox="0 0 24 24"><path d="M5 19h14M12 5v10M7.5 10.5 12 15l4.5-4.5" /></symbol>
@@ -109,6 +110,7 @@
       <div class="deck">
         <div class="buttons">
           <button id="stop" class="icon" data-t-title="stop" data-t-aria="stop" disabled><svg><use href="#i-stop" /></svg></button>
+          <button id="prev" class="icon" data-t-title="previous" data-t-aria="previous" disabled><svg><use href="#i-prev" /></svg></button>
           <button id="playpause" class="round"><svg><use href="#i-play" /></svg></button>
           <button id="skip" class="icon" data-t-title="next" data-t-aria="next" disabled><svg><use href="#i-next" /></svg></button>
         </div>
@@ -156,6 +158,8 @@
             <span><b data-t="restoreQueue">Restore the queue at start</b><small data-t="restoreQueueHint"></small></span></label>
           <label class="pref-check"><input type="checkbox" id="prefResume" />
             <span><b data-t="resume">Resume an interrupted piece</b><small data-t="resumeHint"></small></span></label>
+          <label class="pref-check"><input type="checkbox" id="prefNotify" />
+            <span><b data-t="notify">Notify about the next piece</b><small data-t="notifyHint"></small></span></label>
           <div class="pref-row">
             <span><b data-t="savedReceiver">Saved receiver</b><small id="prefReceiver"></small></span>
             <button type="button" id="forgetReceiver" class="quiet small" data-t="forget">Forget</button>
