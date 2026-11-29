@@ -6,7 +6,7 @@
 
 A calm music player for the living room. Salon finds music on YouTube, keeps a listening queue and plays it on the laptop or streams it to a Yamaha AV receiver on the home network. It is made for classical music, jazz and other unhurried listening rather than for parties.
 
-Salon runs on Windows x64 and Linux x86-64. It opens a single window built on its own copy of the [Helium](https://github.com/imputnet/helium) browser engine with the uBlock Origin component, in a profile separate from your browser. No account and no browser extension install are needed.
+Salon runs on Windows x64, macOS 12 or later (Apple Silicon and Intel) and Linux x86-64. It opens a single window built on its own copy of the [Helium](https://github.com/imputnet/helium) browser engine with the uBlock Origin component, in a profile separate from your browser. No account and no browser extension install are needed.
 
 ## Features
 
@@ -17,30 +17,30 @@ Salon runs on Windows x64 and Linux x86-64. It opens a single window built on it
 - **Picks up where you left off**: the queue, recent searches, the chosen output and search filter come back on the next start. A piece interrupted by closing Salon returns to the top of the queue and continues from where it stopped.
 - **Settings** (the gear in the top right corner): language, theme, restoring the queue, resuming, notifications, keeping history, forgetting the saved receiver, clearing history, recent searches and saved search results.
 - **Playback bar** with pause (also the space bar), previous, next, stop and seek. YouTube plays in a separate minimised player window; **Show video** brings it up.
-- **System media controls**: play, pause, next and previous from the media panel of the system (MPRIS on Linux, the Windows media overlay) and the keyboard's media keys. Next and previous follow Salon's queue, not YouTube's suggestions. While the Salon window is in the background, a notification from Salon (with its own name and icon) shows each new piece with its thumbnail, and on Linux a button for the next one.
+- **System media controls**: play, pause, next and previous from the media panel of the system (MPRIS on Linux, the Windows media overlay, Now Playing on macOS) and the keyboard's media keys. Next and previous follow Salon's queue, not YouTube's suggestions. While the Salon window is in the background, a notification from Salon (with its own name and icon) shows each new piece with its thumbnail, and on Linux a button for the next one. On macOS the notification comes from the engine.
 - **Output**: laptop speakers or a Yamaha receiver over DLNA. The receiver is woken up automatically, and the music reaches it as one continuous MP3 stream (44.1 kHz, 192 kb/s) across tracks.
 - **MP3 file** playback for local files up to 64 MiB.
 - Dark, light or automatic theme, in English or Polish. The language follows the system unless chosen in the settings; `SALON_LANG=en` or `SALON_LANG=pl` overrides both.
 
 ## Download
 
-Packages for Windows x64 and Linux x86-64 are in [GitHub Releases](https://github.com/salon-player/salon/releases/latest). `SHA256SUMS.txt` lists the checksums of both packages.
+Packages for Windows x64, macOS (Apple Silicon and Intel) and Linux x86-64 are in [GitHub Releases](https://github.com/salon-player/salon/releases/latest). `SHA256SUMS.txt` lists their checksums.
 
-1. Unpack the whole package. On Windows run `Salon.exe`, on Linux `./Salon`. The `engine` and `bridge` folders must stay next to the program.
+1. Unpack the whole package. On Windows run `Salon.exe`, on Linux `./Salon`; the `engine` and `bridge` folders must stay next to the program. On a Mac, move `Salon.app` to Applications and open it. The app is not notarised by Apple, so the first time macOS refuses to open it: choose **Open Anyway** under System Settings → Privacy & Security.
 2. Pick the audio output in the top right corner. You can try the player straight away on the **laptop speakers**.
 3. Type a composer, work or performer and press Enter. The `/` key jumps to the search field.
 
 Apart from registering its notifications on Windows (see below), Salon changes no system settings. It keeps its data in three places, shown at the bottom of the settings dialog:
 
-| | Windows | Linux |
-| --- | --- | --- |
-| Settings and the saved receiver (`settings.json`) | `%APPDATA%\salon-player` | `~/.config/salon-player` |
-| Queue and interrupted piece (`state.json`), history (`history.json`), engine profile | `%LOCALAPPDATA%\salon-player` | `~/.local/state/salon-player` |
-| Saved search results and the engine cache, safe to delete | `%LOCALAPPDATA%\salon-player\Cache` | `~/.cache/salon-player` |
+| | Windows | Linux | macOS |
+| --- | --- | --- | --- |
+| Settings and the saved receiver (`settings.json`) | `%APPDATA%\salon-player` | `~/.config/salon-player` | `~/Library/Application Support/salon-player` |
+| Queue and interrupted piece (`state.json`), history (`history.json`), engine profile | `%LOCALAPPDATA%\salon-player` | `~/.local/state/salon-player` | `~/Library/Application Support/salon-player` |
+| Saved search results and the engine cache, safe to delete | `%LOCALAPPDATA%\salon-player\Cache` | `~/.cache/salon-player` | `~/Library/Caches/salon-player` |
 
-On Linux the `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME` variables are respected. For a **portable copy**, for example on a USB stick, create a folder named `data` next to the program: Salon then keeps everything there and nothing in the user profile. `SALON_HOME` points to such a folder explicitly. Files of Salon 0.3 (the `Salon` settings folder) are moved to the new places on the first start.
+On Linux the `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME` variables are respected. For a **portable copy**, for example on a USB stick, create a folder named `data` next to the program (on a Mac, next to `Salon.app`): Salon then keeps everything there and nothing in the user profile. `SALON_HOME` points to such a folder explicitly. Files of Salon 0.3 (the `Salon` settings folder) are moved to the new places on the first start.
 
-To show notifications under its own name, Salon registers itself for the current user on Windows (`HKCU\Software\Classes\AppUserModelId\SalonPlayer`). To uninstall Salon, delete the unpacked folder, the three `salon-player` folders above and, on Windows, that registry key.
+To show notifications under its own name, Salon registers itself for the current user on Windows (`HKCU\Software\Classes\AppUserModelId\SalonPlayer`). To uninstall Salon, delete the unpacked folder (`Salon.app` on a Mac), the `salon-player` folders above and, on Windows, that registry key.
 
 ## First connection to a Yamaha receiver
 
@@ -50,15 +50,15 @@ Try a short MP3 file first and a YouTube piece next. The receiver fetches the au
 
 ## Building
 
-Run `python3 build.py linux` and then `./dist/linux/Salon`. The Windows version also builds on Linux with `python3 build.py windows`. Building needs Go 1.23+ and Python 3.12+. The script downloads the pinned engine release from its publisher and verifies its SHA-256 checksum. The folders in `dist` hold the complete application.
+Run `python3 build.py linux` and then `./dist/linux/Salon`. The Windows version also builds on Linux with `python3 build.py windows`. The macOS app (`python3 build.py macos-arm64` or `macos-x64`) builds on a Mac, because it is copied out of the engine's disk image and signed there; the result is `dist/macos-arm64/Salon.app`. Building needs Go 1.23+ and Python 3.12+. The script downloads the pinned engine release from its publisher and verifies its SHA-256 checksum. The folders in `dist` hold the complete application.
 
-The Go code handles the network, waking the receiver, launching the window and key-less YouTube search. `web` holds the panel with the queue, and `bridge` the player window and audio integration in the engine's private profile. Run the unit tests with `go test ./...`. The Linux integration test uses a fake receiver in a separate network namespace; see [test/README.md](test/README.md).
+The Go code handles the network, waking the receiver, launching the window and key-less YouTube search. `web` holds the panel with the queue, and `bridge` the player window and audio integration in the engine's private profile. Run the unit tests with `go test ./...`. On a Mac, `test/macos-smoke.sh dist/macos-arm64/Salon.app` checks that the app starts the engine with Salon's panel. The Linux integration test uses a fake receiver in a separate network namespace; see [test/README.md](test/README.md).
 
-[GitHub Actions](https://github.com/salon-player/salon/actions/workflows/build.yml) builds both platforms on every change to `main`, in pull requests and on demand. To publish a release, raise the number in `VERSION` and push the change to `main`; after both builds pass, the workflow publishes the release with its packages.
+[GitHub Actions](https://github.com/salon-player/salon/actions/workflows/build.yml) builds all platforms on every change to `main`, in pull requests and on demand. To publish a release, raise the number in `VERSION` and push the change to `main`; after all builds pass, the workflow publishes the release with its packages.
 
 ## Code signing policy
 
-Windows releases are to be signed with free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/). Only binaries built by this repository's GitHub Actions workflow from the source code in this repository are signed. The bundled engine files keep their publisher's own signatures.
+The macOS app has an ad-hoc signature and is not notarised; the Helium engine inside it keeps its publisher's signature. Windows releases are to be signed with free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/). Only binaries built by this repository's GitHub Actions workflow from the source code in this repository are signed. The bundled engine files keep their publisher's own signatures.
 
 Team roles:
 
@@ -80,7 +80,7 @@ The receiver address, the settings, the queue, the listening history, recent sea
 
 ## Components and licences
 
-- [Helium](https://github.com/imputnet/helium) with its uBlock Origin component ([source](https://github.com/imputnet/uBlock)); engine releases for [Linux](https://github.com/imputnet/helium-linux/releases/tag/0.22.5.1) and [Windows](https://github.com/imputnet/helium-windows/releases/tag/0.22.5.1). How well ads are filtered on YouTube depends on the service and the current filters. The list of Chromium components is available in the engine at `chrome://credits`.
+- [Helium](https://github.com/imputnet/helium) with its uBlock Origin component ([source](https://github.com/imputnet/uBlock)); engine releases for [Linux](https://github.com/imputnet/helium-linux/releases/tag/0.22.5.1), [Windows](https://github.com/imputnet/helium-windows/releases/tag/0.22.5.1) and [macOS](https://github.com/imputnet/helium-macos/releases/tag/0.22.5.1). How well ads are filtered on YouTube depends on the service and the current filters. The list of Chromium components is available in the engine at `chrome://credits`.
 - MP3 encoding uses unmodified [lamejs 1.2.1](https://github.com/zhuker/lamejs), based on [LAME](https://lame.sourceforge.io/). The `licenses` folder holds the licence notices and the lamejs sources.
 
 Salon is licensed under the [GNU Affero General Public License v3.0](LICENSE).

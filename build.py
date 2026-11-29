@@ -49,11 +49,12 @@ def macos_engine(archive, engine):
         try:
             [app] = Path(mount).glob("*.app")
             engine.parent.mkdir(parents=True, exist_ok=True)
-            subprocess.run(["ditto", str(app), str(engine)], check=True)
+            subprocess.run(["ditto", "--norsrc", "--noextattr", "--noqtn", str(app), str(engine)], check=True)
         finally:
             subprocess.run(["hdiutil", "detach", mount], check=True, stdout=subprocess.DEVNULL)
     if not (engine / "Contents" / "MacOS" / "Helium").exists():
         raise ValueError(f"Helium.app has no Contents/MacOS/Helium: {list((engine / 'Contents' / 'MacOS').iterdir())}")
+    subprocess.run(["xattr", "-cr", str(engine)], check=True)
     subprocess.run(["codesign", "--verify", "--deep", "--strict", str(engine)], check=True)
 
 def build_macos(target, archive):
@@ -75,6 +76,8 @@ def build_macos(target, archive):
     output = contents / "MacOS" / "Salon"
     subprocess.run(["go","build","-trimpath","-ldflags","-s -w","-o",str(output),"."],
                    cwd=ROOT, env={**os.environ,"GOOS":"darwin","GOARCH":arch,"CGO_ENABLED":"0"},check=True)
+    # Signatures reject extended attributes such as Finder information.
+    subprocess.run(["xattr", "-cr", str(app)], check=True)
     # An ad-hoc signature seals the bundle; Helium inside keeps its own.
     subprocess.run(["codesign", "--force", "--sign", "-", "--identifier", "io.github.salon-player.salon", str(app)], check=True)
     subprocess.run(["codesign", "--verify", "--strict", "--verbose=2", str(app)], check=True)

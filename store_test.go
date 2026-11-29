@@ -251,14 +251,18 @@ func TestChooseLanguage(t *testing.T) {
 }
 
 func TestInstallLayout(t *testing.T) {
-	mac := installFor("darwin", "/Applications/Salon.app/Contents/MacOS")
-	if mac.Dir != "/Applications" || mac.Resources != "/Applications/Salon.app/Contents/Resources" || mac.Engine != "/Applications/Salon.app/Contents/Frameworks/Helium.app/Contents/MacOS/Helium" {
+	p := filepath.FromSlash
+	mac := installFor("darwin", p("/Applications/Salon.app/Contents/MacOS"))
+	if mac.Dir != p("/Applications") || mac.Resources != p("/Applications/Salon.app/Contents/Resources") || mac.Engine != p("/Applications/Salon.app/Contents/Frameworks/Helium.app/Contents/MacOS/Helium") {
 		t.Errorf("macOS app: %+v", mac)
 	}
-	if plain := installFor("darwin", "/tmp/Salon"); plain.Engine != "/tmp/Salon/engine/chrome" {
+	if plain := installFor("darwin", p("/tmp/Salon")); plain.Engine != p("/tmp/Salon/engine/chrome") {
 		t.Errorf("macOS folder: %+v", plain)
 	}
-	if linux := installFor("linux", "/opt/Salon"); linux.Dir != "/opt/Salon" || linux.Resources != "/opt/Salon" || linux.Engine != "/opt/Salon/engine/chrome" {
+	if linux := installFor("linux", p("/opt/Salon")); linux.Dir != p("/opt/Salon") || linux.Resources != p("/opt/Salon") || linux.Engine != p("/opt/Salon/engine/chrome") {
 		t.Errorf("Linux: %+v", linux)
+	}
+	if win := installFor("windows", p("/Salon")); win.Engine != p("/Salon/engine/chrome.exe") {
+		t.Errorf("Windows: %+v", win)
 	}
 }
