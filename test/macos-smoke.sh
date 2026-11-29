@@ -2,7 +2,7 @@
 # Starts Salon.app on a Mac and checks that the engine opens Salon's panel
 # with the bridge extension. Leaves a screenshot in $2.
 set -euo pipefail
-app=$1
+app=$(cd "$1" && pwd)
 shot=${2:-salon-macos.png}
 home=$(mktemp -d)
 codesign --verify --strict --verbose=2 "$app"
