@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 320" role="img" aria-label="Salon: a calm music player for the living room">
+  <rect width="1280" height="320" fill="#121110"/>
+  <rect x="0.5" y="0.5" width="1279" height="319" fill="none" stroke="#2b2824"/>
+  <g transform="translate(150 80) scale(2.5)">
+    <rect width="64" height="64" rx="15" fill="#1e1c19" stroke="#3b3732" stroke-width="0.6"/>
+    <path d="M12 41A20 20 0 0 1 52 41A20 15.5 0 0 0 12 41Z" fill="#c4a46b"/>
+    <circle cx="32" cy="37.5" r="4.6" fill="#c4a46b"/>
+  </g>
+  <text x="380" y="168" fill="#ebe5d9" font-family="'Iowan Old Style','Palatino Linotype',Palatino,'Book Antiqua',Georgia,serif" font-size="104" letter-spacing="1">Salon</text>
+  <text x="384" y="222" fill="#a59d8f" font-family="'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif" font-size="28">A calm music player for the living room</text>
+  <text x="384" y="262" fill="#756e62" font-family="'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif" font-size="22">Spokojny odtwarzacz muzyki do salonu</text>
+</svg>

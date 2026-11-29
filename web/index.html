@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="pl">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <link rel="icon" href="data:," />
+    <link rel="icon" type="image/svg+xml" href="icon.svg" />
     <title>Salon</title>
     <link rel="stylesheet" href="style.css" />
   </head>
@@ -33,39 +33,40 @@
 
     <header class="top">
       <div class="brand">
+        <img class="brand-mark" src="icon.svg" alt="" width="26" height="26" />
         <span class="brand-name">Salon</span>
-        <span class="brand-device">Muzyka do amplitunera Yamaha</span>
+        <span class="brand-device" data-t="device">Music for your Yamaha receiver</span>
       </div>
       <div class="output">
-        <label for="devices">Wyjście</label>
+        <label for="devices" data-t="output">Output</label>
         <select id="devices">
-          <option value="local">Głośniki laptopa</option>
+          <option value="local" data-t="speakers">Laptop speakers</option>
         </select>
-        <button id="scan" class="quiet">Szukaj w sieci</button>
-        <button id="theme" class="icon" title="Motyw: automatyczny" aria-label="Motyw: automatyczny"><svg><use href="#i-auto" /></svg></button>
+        <button id="scan" class="quiet" data-t="scanNetwork">Search network</button>
+        <button id="theme" class="icon"><svg><use href="#i-auto" /></svg></button>
       </div>
       <p id="discovery" class="discovery" role="status"></p>
     </header>
 
     <main class="stage">
       <section class="finder" aria-labelledby="finder-title">
-        <h2 id="finder-title" class="sr-only">Wyszukiwanie</h2>
+        <h2 id="finder-title" class="sr-only" data-t="searchTitle">Search</h2>
         <form id="searchForm" class="search" role="search" autocomplete="off">
           <svg class="search-icon" aria-hidden="true"><use href="#i-search" /></svg>
           <input
             id="q"
             type="search"
             enterkeyhint="search"
-            aria-label="Szukaj utworu, kompozytora, wykonawcy albo wklej link YouTube"
-            placeholder="Kompozytor, utwór, wykonawca albo link YouTube"
+            data-t-aria="searchLabel"
+            data-t-placeholder="searchPlaceholder"
           />
-          <kbd class="hint-key" title="Skrót klawiszowy">/</kbd>
-          <button id="go" class="accent">Szukaj</button>
+          <kbd class="hint-key" data-t-title="shortcut">/</kbd>
+          <button id="go" class="accent" data-t="search">Search</button>
         </form>
-        <div class="filters" role="radiogroup" aria-label="Rodzaj wyników">
-          <button type="button" role="radio" data-filter="" aria-checked="true">Utwory</button>
-          <button type="button" role="radio" data-filter="long" aria-checked="false">Długie formy <span class="dim">20 min+</span></button>
-          <button type="button" role="radio" data-filter="playlists" aria-checked="false">Albumy i playlisty</button>
+        <div class="filters" role="radiogroup" data-t-aria="resultKinds">
+          <button type="button" role="radio" data-filter="" aria-checked="true" data-t="tracks">Tracks</button>
+          <button type="button" role="radio" data-filter="long" aria-checked="false"><span data-t="longForms">Long forms</span> <span class="dim">20 min+</span></button>
+          <button type="button" role="radio" data-filter="playlists" aria-checked="false" data-t="albums">Albums and playlists</button>
         </div>
         <div id="results" class="results" aria-live="polite"></div>
       </section>
@@ -73,19 +74,19 @@
       <aside class="programme" aria-labelledby="queue-title">
         <div class="programme-head">
           <div>
-            <h2 id="queue-title">Kolejka</h2>
+            <h2 id="queue-title" data-t="queue">Queue</h2>
             <p id="queueSummary" class="summary"></p>
           </div>
           <div class="queue-tools">
-            <button id="shuffle" class="icon" title="Przetasuj kolejkę" aria-label="Przetasuj kolejkę"><svg><use href="#i-shuffle" /></svg></button>
-            <button id="repeat" class="icon" aria-pressed="false" title="Powtarzaj kolejkę" aria-label="Powtarzaj kolejkę"><svg><use href="#i-repeat" /></svg></button>
-            <button id="clear" class="quiet small">Wyczyść</button>
+            <button id="shuffle" class="icon" data-t-title="shuffle" data-t-aria="shuffle"><svg><use href="#i-shuffle" /></svg></button>
+            <button id="repeat" class="icon" aria-pressed="false" data-t-title="repeat" data-t-aria="repeat"><svg><use href="#i-repeat" /></svg></button>
+            <button id="clear" class="quiet small" data-t="clear">Clear</button>
           </div>
         </div>
         <div id="insights" class="insights"></div>
         <ol id="queue" class="queue"></ol>
         <details id="historyBox" class="history">
-          <summary>Ostatnio odtwarzane</summary>
+          <summary data-t="recent">Recently played</summary>
           <ol id="history" class="queue compact"></ol>
         </details>
       </aside>
@@ -95,32 +96,35 @@
       <div class="now">
         <div id="cover" class="cover" aria-hidden="true"></div>
         <div class="now-text">
-          <p id="nowTitle" class="now-title">Nic nie gra</p>
+          <p id="nowTitle" class="now-title" data-t="nothing">Nothing playing</p>
           <p class="now-sub">
-            <span id="lamp" class="lamp"></span><span id="status" role="status">Gotowy</span>
+            <span id="lamp" class="lamp"></span><span id="status" role="status" data-t="ready">Ready</span>
           </p>
         </div>
       </div>
       <div class="deck">
         <div class="buttons">
-          <button id="stop" class="icon" title="Zatrzymaj" aria-label="Zatrzymaj" disabled><svg><use href="#i-stop" /></svg></button>
-          <button id="playpause" class="round" title="Odtwórz" aria-label="Odtwórz"><svg><use href="#i-play" /></svg></button>
-          <button id="skip" class="icon" title="Następny utwór" aria-label="Następny utwór" disabled><svg><use href="#i-next" /></svg></button>
+          <button id="stop" class="icon" data-t-title="stop" data-t-aria="stop" disabled><svg><use href="#i-stop" /></svg></button>
+          <button id="playpause" class="round"><svg><use href="#i-play" /></svg></button>
+          <button id="skip" class="icon" data-t-title="next" data-t-aria="next" disabled><svg><use href="#i-next" /></svg></button>
         </div>
         <div class="timeline">
           <span id="elapsed" class="time">0:00</span>
-          <input id="seek" type="range" min="0" max="0" step="1" value="0" aria-label="Pozycja w utworze" disabled />
+          <input id="seek" type="range" min="0" max="0" step="1" value="0" data-t-aria="position" disabled />
           <span id="remaining" class="time">0:00</span>
         </div>
       </div>
       <div class="extras">
-        <button id="show" class="quiet small" disabled><svg aria-hidden="true"><use href="#i-window" /></svg>Pokaż wideo</button>
-        <label class="quiet small file-button" title="Odtwórz plik MP3 do 64 MiB">
-          <svg aria-hidden="true"><use href="#i-file" /></svg>Plik MP3
+        <button id="show" class="quiet small" disabled><svg aria-hidden="true"><use href="#i-window" /></svg><span data-t="showVideo">Show video</span></button>
+        <label class="quiet small file-button" data-t-title="mp3Hint">
+          <svg aria-hidden="true"><use href="#i-file" /></svg><span data-t="mp3">MP3 file</span>
           <input id="mp3" type="file" accept=".mp3,audio/mpeg" class="sr-only" />
         </label>
       </div>
     </footer>
+    <script src="lang.js"></script>
+    <script src="i18n.js"></script>
+    <script>translatePage();</script>
     <script src="bridge-id.js"></script>
     <script src="app.js"></script>
   </body>

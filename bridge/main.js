@@ -1,6 +1,28 @@
 // Plays YouTube in a separate, minimised player window. The panel stays open,
 // keeps the queue and drives the player through this worker.
 const state = async () => (await chrome.storage.session.get("playing")).playing;
+// Messages in the panel's language (sent with every request as msg.lang).
+const TEXT = {
+  pl: {
+    badSession: "Nieprawidłowa sesja odtwarzania.",
+    badPanel: "Nieprawidłowy panel.",
+    noSound: "Nie udało się uruchomić dźwięku.",
+    expired: "Sesja odtwarzania wygasła.",
+    badTrack: "Nieprawidłowy adres utworu.",
+    unknown: "Nieznane polecenie.",
+    closed: "Zamknięto okno odtwarzacza",
+  },
+  en: {
+    badSession: "Invalid playback session.",
+    badPanel: "Invalid panel.",
+    noSound: "Could not start the sound.",
+    expired: "The playback session has expired.",
+    badTrack: "Invalid track address.",
+    unknown: "Unknown command.",
+    closed: "The player window was closed",
+  },
+};
+const say = (lang, key) => (TEXT[lang] || TEXT.en)[key];
 const isPanel = (raw) => {
   try {
     const u = new URL(raw);
@@ -94,11 +116,11 @@ async function start(msg, sender) {
     !validSource(msg.url) ||
     (!msg.local && !/^[0-9a-f]{48}$/.test(msg.id))
   )
-    throw Error("Nieprawidłowa sesja odtwarzania.");
+    throw Error(say(msg.lang, "badSession"));
   const origin = new URL(sender.url).origin;
   if (msg.local) {
     const config = await fetch(origin + "/config").then((r) => r.json());
-    if (config.key !== msg.key) throw Error("Nieprawidłowy panel.");
+    if (config.key !== msg.key) throw Error(say(msg.lang, "badPanel"));
   } else
     await backend({ origin, key: msg.key }, "/status/" + msg.id);
   await finish(await state(), null);
@@ -118,7 +140,8 @@ async function start(msg, sender) {
     id: msg.local ? crypto.randomUUID() : msg.id,
     local: !!msg.local,
     key: msg.key,
-    name: String(msg.name || "amplituner"),
+    name: String(msg.name || "Yamaha"),
+    lang: msg.lang === "pl" ? "pl" : "en",
   };
   await chrome.storage.session.set({ playing: s });
   if (s.local) {
@@ -129,7 +152,7 @@ async function start(msg, sender) {
     await chrome.offscreen.createDocument({
       url: "audio.html",
       reasons: ["USER_MEDIA"],
-      justification: "Przesyłanie muzyki z odtwarzacza do amplitunera",
+      justification: "Streaming the player\u2019s music to the receiver",
     });
     const streamId = await chrome.tabCapture.getMediaStreamId({
       targetTabId: s.tab,
@@ -140,7 +163,7 @@ async function start(msg, sender) {
       session: s,
     });
     if (!answer?.ok)
-      throw Error(answer?.error || "Nie udało się uruchomić dźwięku.");
+      throw Error(answer?.error || say(s.lang, "noSound"));
     await chrome.tabs.update(s.tab, { url: msg.url });
     return { ok: true, id: s.id };
   } catch (e) {
@@ -153,15 +176,15 @@ async function command(msg, sender) {
   if (msg.action === "start") return start(msg, sender);
   const s = await state();
   if (!s || s.panel !== sender.tab?.id || s.id !== msg.session)
-    throw Error("Sesja odtwarzania wygasła.");
+    throw Error(say(msg.lang, "expired"));
   switch (msg.action) {
     case "load":
-      if (!validSource(msg.url)) throw Error("Nieprawidłowy adres utworu.");
+      if (!validSource(msg.url)) throw Error(say(msg.lang, "badTrack"));
       await chrome.tabs.update(s.tab, { url: msg.url });
       return { ok: true };
     case "control":
       if (!["play", "pause", "seek"].includes(msg.cmd))
-        throw Error("Nieznane polecenie.");
+        throw Error(say(msg.lang, "unknown"));
       await chrome.tabs.sendMessage(s.tab, {
         target: "player",
         cmd: msg.cmd,
@@ -180,7 +203,7 @@ async function command(msg, sender) {
       await finish(s, msg.message || null);
       return { ok: true };
   }
-  throw Error("Nieznane polecenie.");
+  throw Error(say(msg.lang, "unknown"));
 }
 
 chrome.runtime.onMessageExternal.addListener((msg, sender, reply) => {
@@ -218,6 +241,6 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
 });
 chrome.tabs.onRemoved.addListener(async (tab) => {
   const s = await state();
-  if (s?.tab === tab) await finish(s, "Zamknięto okno odtwarzacza");
+  if (s?.tab === tab) await finish(s, say(s.lang, "closed"));
   else if (s?.panel === tab) await finish(s, null);
 });

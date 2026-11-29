@@ -67,6 +67,8 @@ const listen = async (port, host, handler) => {
     env: {
       ...process.env,
       SALON_NO_BROWSER: "1",
+      // The assertions below read the Polish interface.
+      SALON_LANG: "pl",
       XDG_CONFIG_HOME: process.cwd() + "/test-config",
     },
   });

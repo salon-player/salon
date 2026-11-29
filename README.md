@@ -1,6 +1,8 @@
+<p align="center"><img src="branding/banner.svg" alt="Salon" width="640"></p>
+
 # Salon
 
-[Polski](README.pl.md)
+[Website](https://salon-player.github.io/) · [Polski](README.pl.md)
 
 A calm music player for the living room. Salon finds music on YouTube, keeps a listening queue and plays it on the laptop or streams it to a Yamaha AV receiver on the home network. It is made for classical music, jazz and other unhurried listening rather than for parties.
 
@@ -14,7 +16,7 @@ Salon runs on Windows x64 and Linux x86-64. It opens a single window built on it
 - **Playback bar** with pause (also the space bar), next, stop and seek. YouTube plays in a separate minimised player window; **Show video** brings it up.
 - **Output**: laptop speakers or a Yamaha receiver over DLNA. The receiver is woken up automatically, and the music reaches it as one continuous MP3 stream (44.1 kHz, 192 kb/s) across tracks.
 - **MP3 file** playback for local files up to 64 MiB.
-- Dark, light or automatic theme.
+- Dark, light or automatic theme, in English or Polish. The language follows the system; `SALON_LANG=en` or `SALON_LANG=pl` overrides it.
 
 ## Download
 
@@ -28,7 +30,7 @@ Salon is portable and changes no system settings. To uninstall it, delete the un
 
 ## First connection to a Yamaha receiver
 
-Connect the laptop and the receiver to the same home network. On the receiver enable **Setup → Network → Network Standby → On** and **DMC Control → Enable**. For the first search switch the receiver on, click **Szukaj w sieci** (search the network) and choose it from the list. Salon remembers the address and wakes the receiver up before the next playback. If the receiver's IP address changes, search again. If Windows asks about network access, choose the private network.
+Connect the laptop and the receiver to the same home network. On the receiver enable **Setup → Network → Network Standby → On** and **DMC Control → Enable**. For the first search switch the receiver on, click **Search network** and choose it from the list. Salon remembers the address and wakes the receiver up before the next playback. If the receiver's IP address changes, search again. If Windows asks about network access, choose the private network.
 
 Try a short MP3 file first and a YouTube piece next. The receiver fetches the audio over HTTP when told to by DLNA, and its buffer can delay the start. If a file plays but the stream stays silent, the receiver firmware may not accept a stream of unknown length. Salon captures only its own player, so system speaker and microphone settings stay as they are. It was tested with the RX-V481 ([manual: DLNA, formats and network settings](https://europe.yamaha.com/files/download/other_assets/5/794355/RX-V481_RX-V481D_Manual_English.pdf)).
 
@@ -53,12 +55,14 @@ Every release is approved manually before it is signed.
 
 ## Privacy policy
 
+The full text is on the website: [privacy policy](https://salon-player.github.io/privacy/), [code signing policy](https://salon-player.github.io/code-signing/).
+
 Salon has no telemetry, no accounts and no server of its own. It connects to other systems only to do what you ask:
 
 - **YouTube** (`youtube.com`, `ytimg.com`): searching, opening playlists, showing thumbnails and playing the pieces you choose.
 - **Your home network**: searching for receivers (SSDP), waking the chosen receiver and streaming audio to it. Salon searches the network by itself only on the first start, when no receiver has been saved yet.
 
-The receiver address, the queue, the history and recent searches are stored only on your computer, in the settings folder named above. The bundled Helium engine and its uBlock Origin component may download filter list updates on their own; see [Helium](https://github.com/imputnet/helium) for its privacy practices.
+The receiver address, the queue, the history, recent searches and the theme are stored only on your computer, in the settings folder named above. The bundled Helium engine and its uBlock Origin component may download filter list updates on their own; see [Helium](https://github.com/imputnet/helium) for its privacy practices.
 
 ## Components and licences
 

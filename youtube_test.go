@@ -92,7 +92,7 @@ func TestLookupRejectsForeignLinks(t *testing.T) {
 	if _, e := lookup("   ", ""); e == nil {
 		t.Fatal("an empty query must be rejected")
 	}
-	if _, e := lookup("Chopin", "unknown"); e == nil || !strings.Contains(e.Error(), "filtr") {
+	if _, e := lookup("Chopin", "unknown"); e == nil {
 		t.Fatalf("unknown filter: %v", e)
 	}
 }
@@ -125,5 +125,33 @@ func TestPanelRequiresKeyAndOrigin(t *testing.T) {
 	h.ServeHTTP(w, r)
 	if w.Code != http.StatusForbidden {
 		t.Fatalf("DNS rebinding host: %d", w.Code)
+	}
+}
+
+func TestLanguage(t *testing.T) {
+	never := func() string { t.Fatal("the system language must not be read"); return "" }
+	if pickLanguage("PL", never) != "pl" || pickLanguage("en", never) != "en" {
+		t.Fatal("SALON_LANG must override the system language")
+	}
+	if pickLanguage("de", func() string { return "pl" }) != "pl" {
+		t.Fatal("an unknown override must fall back to the system language")
+	}
+	cases := map[string][]string{
+		"pl": {"pl_PL.UTF-8"},
+		"en": {"en_GB.UTF-8"},
+	}
+	for want, values := range cases {
+		if got := localeLanguage(values...); got != want {
+			t.Errorf("localeLanguage(%v) = %s", values, got)
+		}
+	}
+	if got := localeLanguage("", "C.UTF-8", "pl_PL.UTF-8"); got != "pl" {
+		t.Errorf("C locale must be skipped, got %s", got)
+	}
+	if got := localeLanguage("pl:en", "en_US.UTF-8"); got != "pl" {
+		t.Errorf("LANGUAGE must win, got %s", got)
+	}
+	if got := localeLanguage(); got != "en" {
+		t.Errorf("no locale must mean English, got %s", got)
 	}
 }

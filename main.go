@@ -38,7 +38,7 @@ func checkYamaha(resp *http.Response) error {
 		Code *int `json:"response_code"`
 	}
 	if resp.StatusCode != 200 || json.NewDecoder(io.LimitReader(resp.Body, 8192)).Decode(&result) != nil || result.Code == nil || *result.Code != 0 {
-		return errors.New("Amplituner odrzucił polecenie wybudzenia. Sprawdź Network Standby.")
+		return errors.New(tr("Amplituner odrzucił polecenie wybudzenia. Sprawdź Network Standby.", "The receiver refused to wake up. Check Network Standby."))
 	}
 	return nil
 }
@@ -85,7 +85,7 @@ func (b *liveAudio) serve(w http.ResponseWriter, r *http.Request) {
 	b.mu.Lock()
 	if b.closed {
 		b.mu.Unlock()
-		http.Error(w, "Zakończono", 410)
+		http.Error(w, tr("Zakończono", "Finished"), 410)
 		return
 	}
 	history := append([][]byte(nil), b.history...)
@@ -123,10 +123,11 @@ type session struct {
 	live         *liveAudio
 	mu           sync.Mutex
 	status       string
-	read         bool
+	read, failed bool
 }
 
 func (s *session) setStatus(v string) { s.mu.Lock(); s.status = v; s.mu.Unlock() }
+func (s *session) fail(v string)      { s.mu.Lock(); s.status, s.failed = v, true; s.mu.Unlock() }
 func (s *session) close() {
 	if s.live != nil {
 		s.live.close()
@@ -164,7 +165,7 @@ func (a *app) start(r Receiver, file []byte) (string, error) {
 	var endpoint string
 	var e error
 	if wakeErr := wake(r.IP); wakeErr != nil {
-		log.Printf("Wybudzanie: %v", wakeErr)
+		log.Printf("wake: %v", wakeErr)
 	}
 	for i := 0; i < 5; i++ {
 		r, endpoint, e = readDescription(r)
@@ -176,7 +177,7 @@ func (a *app) start(r Receiver, file []byte) (string, error) {
 		}
 	}
 	if e != nil {
-		return "", fmt.Errorf("Brak połączenia z amplitunerem. Sprawdź Wi-Fi, Network Standby i DMC Control. %w", e)
+		return "", fmt.Errorf(tr("Brak połączenia z amplitunerem. Sprawdź Wi-Fi, Network Standby i DMC Control. %w", "No connection to the receiver. Check Wi-Fi, Network Standby and DMC Control. %w"), e)
 	}
 	route, e := net.Dial("udp4", net.JoinHostPort(r.IP, "1900"))
 	if e != nil {
@@ -188,7 +189,7 @@ func (a *app) start(r Receiver, file []byte) (string, error) {
 	if e != nil {
 		return "", e
 	}
-	s := &session{id: token(), endpoint: endpoint, status: "Łączenie z amplitunerem…"}
+	s := &session{id: token(), endpoint: endpoint, status: tr("Łączenie z amplitunerem…", "Connecting to the receiver…")}
 	if file == nil {
 		s.live = &liveAudio{subs: make(map[chan []byte]bool)}
 	}
@@ -233,10 +234,10 @@ func (a *app) start(r Receiver, file []byte) (string, error) {
 	go func() {
 		defer a.playMu.Unlock()
 		if e := play(endpoint, mediaURL, s.live != nil); e != nil {
-			s.setStatus("Błąd: " + e.Error())
+			s.fail(e.Error())
 			s.close()
 		} else {
-			s.setStatus("Polecenie odtwarzania przyjęte")
+			s.setStatus(tr("Polecenie odtwarzania przyjęte", "Playback command accepted"))
 		}
 	}()
 	return s.id, nil
@@ -249,6 +250,11 @@ func (a *app) handler() http.Handler {
 	mux := http.NewServeMux()
 	sub, _ := fs.Sub(assets, "web")
 	mux.Handle("/", http.FileServer(http.FS(sub)))
+	// Loaded before the panel script, so the first paint is already in the right language.
+	mux.HandleFunc("GET /lang.js", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		fmt.Fprintf(w, "const LANG = %q;\n", lang)
+	})
 	mux.HandleFunc("GET /config", func(w http.ResponseWriter, r *http.Request) {
 		a.mu.Lock()
 		defer a.mu.Unlock()
@@ -264,7 +270,7 @@ func (a *app) handler() http.Handler {
 	mux.HandleFunc("POST /library", func(w http.ResponseWriter, r *http.Request) {
 		p, e := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
 		if e != nil || !json.Valid(p) {
-			http.Error(w, "Nieprawidłowa kolejka.", 400)
+			http.Error(w, tr("Nieprawidłowa kolejka.", "Invalid queue."), 400)
 			return
 		}
 		if a.conf != "" {
@@ -295,7 +301,7 @@ func (a *app) handler() http.Handler {
 	mux.HandleFunc("POST /start", func(w http.ResponseWriter, r *http.Request) {
 		var target Receiver
 		if e := json.Unmarshal([]byte(r.Header.Get("X-Receiver")), &target); e != nil {
-			http.Error(w, "Wybierz amplituner.", 400)
+			http.Error(w, tr("Wybierz amplituner.", "Choose a receiver."), 400)
 			return
 		}
 		var file []byte
@@ -303,7 +309,7 @@ func (a *app) handler() http.Handler {
 			var e error
 			file, e = io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<20))
 			if e != nil || len(file) == 0 {
-				http.Error(w, "Wybierz plik MP3 do 64 MB.", 400)
+				http.Error(w, tr("Wybierz plik MP3 do 64 MB.", "Choose an MP3 file up to 64 MB."), 400)
 				return
 			}
 		}
@@ -326,7 +332,7 @@ func (a *app) handler() http.Handler {
 		}
 		p, e := io.ReadAll(http.MaxBytesReader(w, r.Body, 256<<10))
 		if e != nil {
-			http.Error(w, "Za duża paczka audio.", 400)
+			http.Error(w, tr("Za duża paczka audio.", "Audio packet too large."), 400)
 			return
 		}
 		s.live.push(p)
@@ -342,7 +348,7 @@ func (a *app) handler() http.Handler {
 		}
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		jsonReply(w, map[string]any{"status": s.status, "read": s.read})
+		jsonReply(w, map[string]any{"status": s.status, "read": s.read, "failed": s.failed})
 	})
 	mux.HandleFunc("POST /stop/{id}", func(w http.ResponseWriter, r *http.Request) {
 		a.mu.Lock()
@@ -357,11 +363,11 @@ func (a *app) handler() http.Handler {
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if "http://"+r.Host != a.origin {
-			http.Error(w, "Niedozwolony adres.", 403)
+			http.Error(w, tr("Niedozwolony adres.", "Address not allowed."), 403)
 			return
 		}
 		if r.Method != "GET" && r.Method != "HEAD" && (r.Header.Get("X-Player-Key") != a.secret || (r.Header.Get("Origin") != a.origin && r.Header.Get("Origin") != "chrome-extension://"+bridgeID)) {
-			http.Error(w, "Brak dostępu.", 403)
+			http.Error(w, tr("Brak dostępu.", "Access denied."), 403)
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")
@@ -382,7 +388,7 @@ func runEngine(address, profile string) (*exec.Cmd, error) {
 	}
 	// --test-type hides the engine's warning bar about the allowlist flag,
 	// which tab capture needs to work without a click on the extension.
-	args := []string{"--app=" + address, "--user-data-dir=" + profile, "--load-extension=" + filepath.Join(root, "bridge"), "--allowlisted-extension-id=" + bridgeID, "--test-type", "--no-first-run", "--no-default-browser-check", "--autoplay-policy=no-user-gesture-required", "--disable-background-mode", "--window-size=1080,780"}
+	args := []string{"--app=" + address, "--user-data-dir=" + profile, "--load-extension=" + filepath.Join(root, "bridge"), "--allowlisted-extension-id=" + bridgeID, "--test-type", "--lang=" + tr("pl", "en-US"), "--no-first-run", "--no-default-browser-check", "--autoplay-policy=no-user-gesture-required", "--disable-background-mode", "--window-size=1080,780"}
 	cmd := exec.Command(filepath.Join(root, "engine", name), args...)
 	return cmd, cmd.Start()
 }
@@ -414,7 +420,7 @@ func main() {
 	done := make(chan struct{})
 	if !strings.EqualFold(os.Getenv("SALON_NO_BROWSER"), "1") {
 		if a.conf == "" {
-			log.Fatal("Brak dostępu do katalogu profilu.")
+			log.Fatal(tr("Brak dostępu do katalogu profilu.", "Cannot access the profile folder."))
 		}
 		engine, e := runEngine(a.origin, filepath.Join(filepath.Dir(a.conf), "profil"))
 		if e != nil {

@@ -1,4 +1,9 @@
+const TEXT = {
+  pl: { encoder: "Błąd kodera MP3.", ended: "Odtwarzanie zakończone.", slow: "Połączenie z odtwarzaczem jest zbyt wolne.", over: "Sesja zakończona." },
+  en: { encoder: "MP3 encoder error.", ended: "Playback ended.", slow: "The connection to the player is too slow.", over: "The session has ended." },
+};
 async function record(streamId, s) {
+  const say = (key) => (TEXT[s.lang] || TEXT.en)[key];
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: {
       mandatory: { chromeMediaSource: "tab", chromeMediaSourceId: streamId },
@@ -30,13 +35,13 @@ async function record(streamId, s) {
       error,
     });
   };
-  encoder.onerror = () => fail("Błąd kodera MP3.");
-  stream.getAudioTracks()[0].onended = () => fail("Odtwarzanie zakończone.");
+  encoder.onerror = () => fail(say("encoder"));
+  stream.getAudioTracks()[0].onended = () => fail(say("ended"));
   encoder.onmessage = async ({ data }) => {
     if (ended) return;
     chunks.push(data);
     if (chunks.length > 60) {
-      fail("Połączenie z odtwarzaczem jest zbyt wolne.");
+      fail(say("slow"));
       return;
     }
     if (sending) return;
@@ -62,9 +67,9 @@ async function record(streamId, s) {
         method: "POST",
         headers: { "X-Player-Key": s.key },
       });
-      if (!response.ok) throw Error("Sesja zakończona.");
+      if (!response.ok) throw Error(say("over"));
       const result = await response.json();
-      if (result.status.startsWith("Błąd:")) fail(result.status);
+      if (result.failed) fail(result.status);
     } catch (e) {
       fail(e.message);
     }

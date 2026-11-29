@@ -27,8 +27,10 @@ type Item struct {
 
 // Collection is a playlist or the answer to a pasted link.
 type Collection struct {
-	Title string `json:"title"`
-	Items []Item `json:"items"`
+	// Source tells the panel how to show it: "search", "video" (a pasted video link) or "playlist".
+	Source string `json:"source"`
+	Title  string `json:"title"`
+	Items  []Item `json:"items"`
 }
 
 var (
@@ -48,19 +50,24 @@ func ytFetch(raw string) (string, error) {
 		return "", e
 	}
 	req.Header.Set("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36")
-	req.Header.Set("Accept-Language", "pl-PL,pl;q=0.9,en;q=0.7")
+	req.Header.Set("Accept-Language", acceptLanguage())
 	// Decline optional cookies, so the consent page is skipped.
 	req.Header.Set("Cookie", "SOCS=CAI")
 	resp, e := ytClient.Do(req)
 	if e != nil {
-		return "", errors.New("Brak połączenia z YouTube.")
+		return "", errors.New(tr("Brak połączenia z YouTube.", "No connection to YouTube."))
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
-		return "", fmt.Errorf("YouTube odpowiedział kodem %d.", resp.StatusCode)
+		return "", fmt.Errorf(tr("YouTube odpowiedział kodem %d.", "YouTube answered with code %d."), resp.StatusCode)
 	}
 	body, e := io.ReadAll(io.LimitReader(resp.Body, 12<<20))
 	return string(body), e
+}
+
+// unexpected builds the error when used, so it follows the interface language.
+func unexpected() error {
+	return errors.New(tr("Nieoczekiwana odpowiedź YouTube.", "Unexpected answer from YouTube."))
 }
 
 // embedded decodes the JSON object assigned to a variable in a YouTube page.
@@ -70,15 +77,15 @@ func embedded(html, name string) (any, error) {
 		at = strings.Index(html, name+" = ")
 	}
 	if at < 0 {
-		return nil, errors.New("Nieoczekiwana odpowiedź YouTube.")
+		return nil, unexpected()
 	}
 	start := strings.IndexByte(html[at:], '{')
 	if start < 0 {
-		return nil, errors.New("Nieoczekiwana odpowiedź YouTube.")
+		return nil, unexpected()
 	}
 	var v any
 	if e := json.NewDecoder(strings.NewReader(html[at+start:])).Decode(&v); e != nil {
-		return nil, errors.New("Nieoczekiwana odpowiedź YouTube.")
+		return nil, unexpected()
 	}
 	return v, nil
 }
@@ -245,7 +252,7 @@ func extract(data any) []Item {
 func searchYouTube(query, filter string) ([]Item, error) {
 	sp, ok := searchFilters[filter]
 	if !ok {
-		return nil, errors.New("Nieznany filtr wyszukiwania.")
+		return nil, errors.New(tr("Nieznany filtr wyszukiwania.", "Unknown search filter."))
 	}
 	html, e := ytFetch("https://www.youtube.com/results?search_query=" + url.QueryEscape(query) + "&sp=" + url.QueryEscape(sp))
 	if e != nil {
@@ -264,7 +271,7 @@ func searchYouTube(query, filter string) ([]Item, error) {
 
 func playlistYouTube(id string) (Collection, error) {
 	if !playlistID.MatchString(id) {
-		return Collection{}, errors.New("To nie jest playlista YouTube.")
+		return Collection{}, errors.New(tr("To nie jest playlista YouTube.", "This is not a YouTube playlist."))
 	}
 	html, e := ytFetch("https://www.youtube.com/playlist?list=" + id)
 	if e != nil {
@@ -274,7 +281,7 @@ func playlistYouTube(id string) (Collection, error) {
 	if e != nil {
 		return Collection{}, e
 	}
-	c := Collection{Items: []Item{}}
+	c := Collection{Source: "playlist", Items: []Item{}}
 	for _, item := range extract(data) {
 		if item.Kind == "video" {
 			c.Items = append(c.Items, item)
@@ -286,10 +293,10 @@ func playlistYouTube(id string) (Collection, error) {
 		}
 	})
 	if len(c.Items) == 0 {
-		return c, errors.New("Playlista jest pusta, prywatna albo niedostępna.")
+		return c, errors.New(tr("Playlista jest pusta, prywatna albo niedostępna.", "The playlist is empty, private or unavailable."))
 	}
 	if c.Title == "" {
-		c.Title = "Playlista"
+		c.Title = tr("Playlista", "Playlist")
 	}
 	return c, nil
 }
@@ -297,7 +304,7 @@ func playlistYouTube(id string) (Collection, error) {
 // videoYouTube reads the title and length of one video. Without a connection the
 // video can still be played, so the caller gets a placeholder instead of an error.
 func videoYouTube(id string) Item {
-	item := Item{Kind: "video", ID: id, Title: "Film z YouTube"}
+	item := Item{Kind: "video", ID: id, Title: tr("Film z YouTube", "YouTube video")}
 	html, e := ytFetch("https://www.youtube.com/watch?v=" + id)
 	if e != nil {
 		return item
@@ -356,17 +363,17 @@ func parseLink(raw string) (video, list string, ok bool) {
 func lookup(query, filter string) (Collection, error) {
 	query = strings.TrimSpace(query)
 	if query == "" || len(query) > 300 {
-		return Collection{}, errors.New("Wpisz, czego chcesz posłuchać.")
+		return Collection{}, errors.New(tr("Wpisz, czego chcesz posłuchać.", "Type what you would like to hear."))
 	}
 	if video, list, ok := parseLink(query); ok {
 		if video != "" {
-			return Collection{Title: "Link", Items: []Item{videoYouTube(video)}}, nil
+			return Collection{Source: "video", Title: query, Items: []Item{videoYouTube(video)}}, nil
 		}
 		return playlistYouTube(list)
 	}
 	if strings.Contains(query, "://") {
-		return Collection{}, errors.New("Wklej link do YouTube albo wpisz tytuł.")
+		return Collection{}, errors.New(tr("Wklej link do YouTube albo wpisz tytuł.", "Paste a YouTube link or type a title."))
 	}
 	items, e := searchYouTube(query, filter)
-	return Collection{Title: query, Items: items}, e
+	return Collection{Source: "search", Title: query, Items: items}, e
 }

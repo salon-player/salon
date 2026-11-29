@@ -1,20 +1,11 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
-const SUGGESTIONS = [
-  "Chopin nokturny",
-  "Bach suity wiolonczelowe",
-  "Arvo Pärt Spiegel im Spiegel",
-  "Debussy Clair de lune",
-  "Górecki III Symfonia",
-  "Keith Jarrett The Köln Concert",
-  "Satie Gymnopédies",
-  "Max Richter Vivaldi Recomposed",
-];
+const SUGGESTIONS = SUGGESTION_LIST[lang];
 
 let key = "";
 // What the panel remembers between runs: queue, history, recent searches.
 const lib = { queue: [], history: [], searches: [], repeat: false, theme: "auto" };
-const THEMES = { auto: ["auto", "automatyczny"], dark: ["moon", "ciemny"], light: ["sun", "jasny"] };
+const THEMES = { auto: ["auto", "themeAuto"], dark: ["moon", "themeDark"], light: ["sun", "themeLight"] };
 // A playback session: { kind: "video" | "file", id, backend, local, receiver }.
 let session = null;
 // The track on the transport bar: { item, time, duration, paused, ad, file }.
@@ -49,12 +40,6 @@ function icon(name) {
 function iconButton(name, label, onclick, extra = {}) {
   return h("button", { class: "icon", title: label, "aria-label": label, onclick, ...extra }, icon(name));
 }
-function plural(n, one, few, many) {
-  const tens = n % 100, units = n % 10;
-  if (n === 1) return one;
-  if (units >= 2 && units <= 4 && (tens < 12 || tens > 14)) return few;
-  return many;
-}
 function clock(seconds) {
   seconds = Math.max(0, Math.round(seconds || 0));
   const hh = Math.floor(seconds / 3600),
@@ -66,13 +51,14 @@ function span(seconds) {
   const minutes = Math.round(seconds / 60);
   if (minutes < 60) return `${minutes} min`;
   const hours = Math.floor(minutes / 60), rest = minutes % 60;
-  return rest ? `${hours} godz ${rest} min` : `${hours} godz`;
+  const unit = lang === "pl" ? "godz" : "h";
+  return rest ? `${hours} ${unit} ${rest} min` : `${hours} ${unit}`;
 }
 function short(seconds) {
   const minutes = Math.round(seconds / 60);
   return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")} min`;
 }
-const hourFormat = new Intl.DateTimeFormat("pl-PL", { hour: "2-digit", minute: "2-digit" });
+const hourFormat = new Intl.DateTimeFormat(lang === "pl" ? "pl-PL" : undefined, { hour: "numeric", minute: "2-digit" });
 const at = (ms) => hourFormat.format(new Date(ms));
 const thumbURL = (id) => `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
 const watchURL = (id) => `https://www.youtube.com/watch?v=${id}`;
@@ -108,9 +94,9 @@ async function api(path, body, headers = {}) {
 }
 async function bridge(message) {
   if (!globalThis.chrome?.runtime?.sendMessage)
-    throw Error("Uruchom odtwarzacz z dołączonym silnikiem.");
-  const response = await chrome.runtime.sendMessage(BRIDGE_ID, message);
-  if (!response?.ok) throw Error(response?.error || "Odtwarzacz nie odpowiada.");
+    throw Error(t("needEngine"));
+  const response = await chrome.runtime.sendMessage(BRIDGE_ID, { ...message, lang });
+  if (!response?.ok) throw Error(response?.error || t("noAnswer"));
   return response;
 }
 
@@ -130,8 +116,8 @@ function applyTheme() {
   else document.documentElement.dataset.theme = lib.theme;
   const [name, label] = THEMES[lib.theme];
   $("theme").replaceChildren(icon(name));
-  $("theme").title = "Motyw: " + label;
-  $("theme").setAttribute("aria-label", "Motyw: " + label + ". Zmień motyw");
+  $("theme").title = `${t("theme")}: ${t(label)}`;
+  $("theme").setAttribute("aria-label", `${t("theme")}: ${t(label)}. ${t("changeTheme")}`);
 }
 
 /* ---------- output devices ---------- */
@@ -143,21 +129,21 @@ function addDevice(device) {
       return opt;
     }
   }
-  const opt = new Option((device.name || "Amplituner") + " · " + device.ip, JSON.stringify(device));
+  const opt = new Option((device.name || t("receiver")) + " · " + device.ip, JSON.stringify(device));
   select.add(opt);
   return opt;
 }
 async function scan() {
   busy = true;
   controls();
-  $("discovery").textContent = "Wyszukiwanie w sieci lokalnej…";
+  $("discovery").textContent = t("scanning");
   try {
     const list = await api("/devices");
     for (const item of list) addDevice(item);
     if ($("devices").value === "local" && list.length === 1) $("devices").selectedIndex = 1;
     $("discovery").textContent = list.length
-      ? "Znalezione urządzenia: " + list.length + "."
-      : "Brak odpowiedzi. Włącz Yamahę i sprawdź, czy laptop jest w tej samej sieci.";
+      ? t("found", { n: list.length })
+      : t("noReceivers");
   } catch (e) {
     $("discovery").textContent = e.message;
   } finally {
@@ -184,11 +170,10 @@ async function search(query = $("q").value) {
       lib.searches = [query, ...lib.searches.filter((s) => s.toLowerCase() !== query.toLowerCase())];
       persist();
     }
-    const link = found.title !== query;
     view =
-      link && found.title !== "Link"
+      found.source === "playlist"
         ? { kind: "playlist", query, title: found.title, items: found.items, back: { kind: "welcome" } }
-        : { kind: "results", query, items: found.items, title: found.title, link };
+        : { kind: "results", query, items: found.items, title: found.title, link: found.source === "video" };
   } catch (e) {
     if (view.query !== query) return;
     view = { kind: "error", query, message: e.message };
@@ -209,10 +194,10 @@ async function openPlaylist(item) {
 }
 async function addPlaylist(item, where) {
   try {
-    status("Wczytywanie playlisty…");
+    status(t("loadingPlaylist"));
     const list = await api("/playlist?" + new URLSearchParams({ id: item.id }));
     enqueue(list.items, where);
-    status(`Dodano ${list.items.length} ${plural(list.items.length, "utwór", "utwory", "utworów")}: ${list.title}`);
+    status(t("added", { n: count(list.items.length, "track"), title: list.title }));
   } catch (e) {
     status(e.message, "error");
   }
@@ -230,12 +215,12 @@ function videoRow(item) {
     thumb(item.id),
     h("div", { class: "text" },
       h("div", { class: "title", title: item.title }, item.title),
-      h("div", { class: "sub" }, sub, done ? h("span", { class: "tag" }, " · w kolejce") : null),
+      h("div", { class: "sub" }, sub, done ? h("span", { class: "tag" }, " · " + t("inQueue")) : null),
     ),
     h("div", { class: "actions" },
-      iconButton("play", "Graj teraz", () => playNow(item), { "data-act": "now" }),
-      iconButton("first", "Zagraj jako następny", () => enqueue([item], "next"), { "data-act": "next" }),
-      iconButton("last", "Dodaj na koniec kolejki", () => enqueue([item], "end"), { "data-act": "end", class: done ? "icon done" : "icon" }),
+      iconButton("play", t("playNow"), () => playNow(item), { "data-act": "now" }),
+      iconButton("first", t("playNext"), () => enqueue([item], "next"), { "data-act": "next" }),
+      iconButton("last", t("addEnd"), () => enqueue([item], "end"), { "data-act": "end", class: done ? "icon done" : "icon" }),
     ),
   );
 }
@@ -249,16 +234,16 @@ function playlistRow(item) {
       h("div", { class: "sub" }, [item.channel, item.count].filter(Boolean).join(" · ")),
     ),
     h("div", { class: "actions" },
-      h("button", { class: "quiet text-action", onclick: () => openPlaylist(item) }, "Otwórz"),
-      iconButton("last", "Dodaj całość na koniec kolejki", () => addPlaylist(item, "end")),
+      h("button", { class: "quiet text-action", onclick: () => openPlaylist(item) }, t("open")),
+      iconButton("last", t("addWhole"), () => addPlaylist(item, "end")),
     ),
   );
 }
 function legend() {
   return h("div", { class: "legend" },
-    h("span", {}, icon("play"), "graj teraz"),
-    h("span", {}, icon("first"), "jako następny"),
-    h("span", {}, icon("last"), "na koniec kolejki"),
+    h("span", {}, icon("play"), t("legendNow")),
+    h("span", {}, icon("first"), t("legendNext")),
+    h("span", {}, icon("last"), t("legendEnd")),
   );
 }
 function renderResults() {
@@ -267,18 +252,18 @@ function renderResults() {
   if (view.kind === "welcome") {
     box.append(
       h("div", { class: "welcome" },
-        h("h3", {}, "Czego posłuchamy?"),
-        h("p", {}, "Wpisz kompozytora, utwór albo wykonawcę. Możesz też wkleić link do filmu lub playlisty YouTube."),
-        lib.searches.length ? h("h4", {}, "Ostatnie wyszukiwania") : null,
+        h("h3", {}, t("welcome")),
+        h("p", {}, t("welcomeText")),
+        lib.searches.length ? h("h4", {}, t("recentSearches")) : null,
         lib.searches.length ? h("div", { class: "chips" }, lib.searches.map((s) => h("button", { class: "chip", onclick: () => search(s) }, s))) : null,
-        h("h4", {}, "Na spokojny wieczór"),
+        h("h4", {}, t("calmEvening")),
         h("div", { class: "chips" }, SUGGESTIONS.map((s) => h("button", { class: "chip", onclick: () => search(s) }, s))),
       ),
     );
     return;
   }
   if (view.kind === "loading") {
-    box.append(h("p", { class: "loading" }, "Szukam…"));
+    box.append(h("p", { class: "loading" }, t("searching")));
     return;
   }
   if (view.kind === "error") {
@@ -294,32 +279,32 @@ function renderResults() {
       h("div", { class: "results-head" },
         h("div", { class: "text" },
           h("h3", { title: view.title }, view.title),
-          h("div", { class: "meta" }, [view.channel, `${items.length} ${plural(items.length, "utwór", "utwory", "utworów")}`, total ? span(total) : null].filter(Boolean).join(" · ")),
+          h("div", { class: "meta" }, [view.channel, count(items.length, "track"), total ? span(total) : null].filter(Boolean).join(" · ")),
         ),
         h("div", { class: "actions" },
-          h("button", { class: "quiet text-action", onclick: () => playAll(items) }, icon("play"), "Graj od początku"),
-          h("button", { class: "quiet text-action", onclick: () => enqueue(items, "end") }, "Dodaj wszystkie"),
+          h("button", { class: "quiet text-action", onclick: () => playAll(items) }, icon("play"), t("playFromStart")),
+          h("button", { class: "quiet text-action", onclick: () => enqueue(items, "end") }, t("addAll")),
         ),
       ),
     );
   } else {
-    const label = view.link ? "Z linku" : filter === "playlists" ? "Albumy i playlisty" : filter === "long" ? "Długie formy" : "Utwory";
+    const label = t(view.link ? "fromLink" : filter === "playlists" ? "albums" : filter === "long" ? "longForms" : "tracks");
     box.append(
       h("div", { class: "results-head" },
-        h("h3", {}, view.link ? view.title : `„${view.query}”`),
+        h("h3", {}, view.link ? view.title : t("quote", { text: view.query })),
         h("span", { class: "meta" }, `${label} · ${items.length}`),
       ),
     );
   }
   if (!items.length) {
-    box.append(h("p", { class: "note" }, "Nic nie znaleziono. Spróbuj innej pisowni albo innego rodzaju wyników."));
+    box.append(h("p", { class: "note" }, t("nothingFound")));
     return;
   }
   if (items.some((i) => i.kind === "video")) box.append(legend());
   box.append(h("ol", { class: "list" }, items.map((i) => (i.kind === "playlist" ? playlistRow(i) : videoRow(i)))));
 }
 function backButton(back) {
-  return h("button", { class: "quiet small", onclick: () => { view = back; renderResults(); } }, icon("back"), "Wyniki wyszukiwania");
+  return h("button", { class: "quiet small", onclick: () => { view = back; renderResults(); } }, icon("back"), t("backToResults"));
 }
 
 /* ---------- queue ---------- */
@@ -329,7 +314,7 @@ function enqueue(items, where) {
   if (where === "next") lib.queue.unshift(...tracks);
   else lib.queue.push(...tracks);
   if (tracks.length === 1)
-    status(where === "next" ? `Zagra jako następny: ${tracks[0].title}` : `Na końcu kolejki: ${tracks[0].title}`);
+    status(t(where === "next" ? "willPlayNext" : "atEnd", { title: tracks[0].title }));
   changed();
 }
 function changed() {
@@ -349,7 +334,7 @@ function analyse() {
   const total = known.reduce((s, t) => s + t.seconds, 0);
   const unknown = q.length - known.length;
   const counts = new Map();
-  for (const t of q) counts.set(t.channel || "Nieznany kanał", (counts.get(t.channel || "Nieznany kanał") || 0) + 1);
+  for (const x of q) counts.set(x.channel || t("unknownChannel"), (counts.get(x.channel || t("unknownChannel")) || 0) + 1);
   const channels = [...counts].sort((a, b) => b[1] - a[1]);
   const seen = new Map();
   for (const t of q) seen.set(t.id, (seen.get(t.id) || 0) + 1);
@@ -365,21 +350,21 @@ function renderInsights(a) {
   const n = lib.queue.length;
   box.append(
     h("dl", { class: "stats" },
-      h("div", { class: "stat" }, h("dt", {}, "Utwory"), h("dd", {}, String(n))),
-      h("div", { class: "stat" }, h("dt", {}, "Czas"), h("dd", { title: a.total ? span(a.total) : "" }, a.total ? short(a.total) : "—")),
-      h("div", { class: "stat" }, h("dt", {}, "Koniec"), h("dd", { title: a.unknown ? "Bez utworów o nieznanej długości" : "" }, a.total ? (a.unknown ? "po " : "ok. ") + at(a.end) : "—")),
+      h("div", { class: "stat" }, h("dt", {}, t("statTracks")), h("dd", {}, String(n))),
+      h("div", { class: "stat" }, h("dt", {}, t("statTime")), h("dd", { title: a.total ? span(a.total) : "" }, a.total ? short(a.total) : "—")),
+      h("div", { class: "stat" }, h("dt", {}, t("statEnd")), h("dd", { title: a.unknown ? t("endUnknownHint") : "" }, a.total ? t(a.unknown ? "endAfter" : "endAbout", { time: at(a.end) }) : "—")),
     ),
   );
   const facts = [];
-  if (a.longest && n > 1) facts.push(h("li", {}, "Najdłuższy: ", h("span", { class: "tag" }, a.longest.title), ` (${clock(a.longest.seconds)})`));
-  if (a.long) facts.push(h("li", {}, `Długie formy (20 min+): ${a.long}`));
-  if (a.repeats) facts.push(h("li", { class: "warn" }, `Powtarzają się ${a.repeats} ${plural(a.repeats, "utwór", "utwory", "utworów")}`));
-  if (a.unknown) facts.push(h("li", {}, `Nieznana długość: ${a.unknown} ${plural(a.unknown, "utwór", "utwory", "utworów")}`));
-  if (lib.repeat) facts.push(h("li", {}, "Powtarzanie włączone: odtworzone utwory wracają na koniec."));
+  if (a.longest && n > 1) facts.push(h("li", {}, t("longest"), h("span", { class: "tag" }, a.longest.title), ` (${clock(a.longest.seconds)})`));
+  if (a.long) facts.push(h("li", {}, t("longCount", { n: a.long })));
+  if (a.repeats) facts.push(h("li", { class: "warn" }, t("repeats", { n: count(a.repeats, "track") })));
+  if (a.unknown) facts.push(h("li", {}, t("unknownCount", { n: count(a.unknown, "track") })));
+  if (lib.repeat) facts.push(h("li", {}, t("repeatOn")));
   const top = a.channels.slice(0, 5);
   const max = top[0]?.[1] || 1;
   const detail = h("details", { class: "detail", open: openInsights },
-    h("summary", {}, "Przegląd kolejki · ", h("b", {}, `${a.channels.length} ${plural(a.channels.length, "kanał", "kanały", "kanałów")}`)),
+    h("summary", {}, t("overview"), h("b", {}, count(a.channels.length, "channel"))),
     facts.length ? h("ul", { class: "facts" }, facts) : null,
     h("ul", { class: "shares" }, top.map(([name, count]) =>
       h("li", { class: "share" },
@@ -397,8 +382,8 @@ function renderQueue() {
   const a = analyse();
   const n = lib.queue.length;
   $("queueSummary").textContent = n
-    ? `${n} ${plural(n, "utwór", "utwory", "utworów")}${a.total ? " · " + span(a.total) : ""}`
-    : "Pusta";
+    ? `${count(n, "track")}${a.total ? " · " + span(a.total) : ""}`
+    : t("empty");
   $("repeat").setAttribute("aria-pressed", String(lib.repeat));
   $("clear").disabled = !n;
   $("shuffle").disabled = n < 2;
@@ -408,49 +393,49 @@ function renderQueue() {
   if (!n) {
     list.append(
       h("li", { class: "queue-empty" },
-        h("p", {}, "Kolejka jest pusta"),
-        "Wyszukaj utwór i dodaj go przyciskiem ", icon("last"), " albo zagraj od razu.",
+        h("p", {}, t("emptyQueue")),
+        t("emptyHint1"), icon("last"), t("emptyHint2"),
       ),
     );
   }
   let start = Date.now() + remaining() * 1000;
   let certain = true;
-  lib.queue.forEach((t, index) => {
+  lib.queue.forEach((item, index) => {
     const when = certain ? at(start) : "";
-    if (t.seconds > 0) start += t.seconds * 1000;
+    if (item.seconds > 0) start += item.seconds * 1000;
     else certain = false;
-    const repeated = a.seen.get(t.id) > 1;
+    const repeated = a.seen.get(item.id) > 1;
     const row = h(
       "li",
-      { class: "row", draggable: "true", "data-uid": t.uid },
-      h("span", { class: "grip", title: "Przeciągnij, aby zmienić kolejność" }, icon("grip")),
-      h("span", { class: "when", title: certain || when ? "Przewidywany początek" : "" }, when),
+      { class: "row", draggable: "true", "data-uid": item.uid },
+      h("span", { class: "grip", title: t("drag") }, icon("grip")),
+      h("span", { class: "when", title: when ? t("predicted") : "" }, when),
       h("div", { class: "text" },
-        h("div", { class: "title", title: t.title }, t.title),
+        h("div", { class: "title", title: item.title }, item.title),
         h("div", { class: "sub" },
-          index === 0 ? h("span", { class: "tag" }, "następny · ") : null,
-          repeated ? h("span", { class: "warn" }, "powtórzenie · ") : null,
-          [t.seconds ? clock(t.seconds) : "długość nieznana", t.channel].filter(Boolean).join(" · "),
+          index === 0 ? h("span", { class: "tag" }, t("nextTag")) : null,
+          repeated ? h("span", { class: "warn" }, t("repeatTag")) : null,
+          [item.seconds ? clock(item.seconds) : t("unknownLength"), item.channel].filter(Boolean).join(" · "),
         ),
       ),
       h("div", { class: "actions" },
-        iconButton("play", "Graj teraz", () => { lib.queue.splice(index, 1); playNow(t); }),
-        index > 0 ? iconButton("up", "Przesuń na początek", () => { lib.queue.splice(index, 1); lib.queue.unshift(t); changed(); }) : null,
-        iconButton("close", "Usuń z kolejki", () => { lib.queue.splice(index, 1); changed(); }),
+        iconButton("play", t("playNow"), () => { lib.queue.splice(index, 1); playNow(item); }),
+        index > 0 ? iconButton("up", t("toTop"), () => { lib.queue.splice(index, 1); lib.queue.unshift(item); changed(); }) : null,
+        iconButton("close", t("remove"), () => { lib.queue.splice(index, 1); changed(); }),
       ),
     );
-    dragHandlers(row, t.uid);
+    dragHandlers(row, item.uid);
     list.append(row);
   });
   const history = $("history");
   history.replaceChildren(
-    ...lib.history.slice(0, 15).map((t) =>
+    ...lib.history.slice(0, 15).map((item) =>
       h("li", { class: "row" },
         h("div", { class: "text" },
-          h("div", { class: "title", title: t.title }, t.title),
-          h("div", { class: "sub" }, [t.channel, t.seconds ? clock(t.seconds) : null].filter(Boolean).join(" · ")),
+          h("div", { class: "title", title: item.title }, item.title),
+          h("div", { class: "sub" }, [item.channel, item.seconds ? clock(item.seconds) : null].filter(Boolean).join(" · ")),
         ),
-        h("div", { class: "actions" }, iconButton("last", "Dodaj ponownie na koniec", () => enqueue([t], "end"))),
+        h("div", { class: "actions" }, iconButton("last", t("addAgain"), () => enqueue([item], "end"))),
       ),
     ),
   );
@@ -503,13 +488,13 @@ function controls() {
   const paused = !now || now.paused;
   $("playpause").disabled = busy || !key || (!session && !lib.queue.length);
   $("playpause").replaceChildren(icon(session && !paused ? "pause" : "play"));
-  const label = session && !paused ? "Pauza" : "Odtwórz";
+  const label = t(session && !paused ? "pause" : "play");
   $("playpause").title = label;
   $("playpause").setAttribute("aria-label", label);
 }
 function showNow() {
   const item = now?.item;
-  $("nowTitle").textContent = item ? item.title : "Nic nie gra";
+  $("nowTitle").textContent = item ? item.title : t("nothing");
   $("nowTitle").title = item?.title || "";
   $("cover").style.backgroundImage = item?.id ? `url("${thumbURL(item.id)}")` : "";
   const length = now ? now.duration || item?.seconds || 0 : 0;
@@ -524,21 +509,21 @@ function showNow() {
 }
 function receiver() {
   const value = $("devices").value;
-  return value === "local" ? { local: true, name: "Głośniki laptopa" } : { local: false, ...JSON.parse(value) };
+  return value === "local" ? { local: true, name: t("speakers") } : { local: false, ...JSON.parse(value) };
 }
 async function startRemote(mode, body) {
   const r = receiver();
-  status("Wybudzanie amplitunera…");
+  status(t("wakingUp"));
   return api("/start?mode=" + mode, body, {
     "X-Receiver": JSON.stringify({ ip: r.ip, location: r.location }),
   });
 }
 async function playNow(item) {
   if (busy) return;
-  const t = item.uid ? item : track(item);
+  const entry = item.uid ? item : track(item);
   if (session?.kind === "video") {
     retire();
-    await load(t);
+    await load(entry);
     changed();
     return;
   }
@@ -549,12 +534,12 @@ async function playNow(item) {
     busy = true;
     const r = receiver();
     const backend = r.local ? null : await startRemote("live", null);
-    status(r.local ? "Uruchamianie odtwarzacza…" : "Łączenie z amplitunerem…");
-    const answer = await bridge({ action: "start", id: backend, key, url: watchURL(t.id), name: r.name, local: r.local });
+    status(t(r.local ? "startingPlayer" : "connecting"));
+    const answer = await bridge({ action: "start", id: backend, key, url: watchURL(entry.id), name: r.name, local: r.local });
     session = { kind: "video", id: answer.id, backend, local: r.local, name: r.name };
-    begin(t);
+    begin(entry);
     if (backend) watchBackend(session);
-    status(r.local ? "Na głośnikach laptopa" : `Na ${r.name || "amplitunerze"}`, "on");
+    status(r.local ? t("onSpeakers") : t("onReceiver", { name: r.name || t("aReceiver") }), "on");
   } catch (e) {
     session = null;
     now = null;
@@ -566,15 +551,15 @@ async function playNow(item) {
     showNow();
   }
 }
-function begin(t) {
-  now = { item: t, time: 0, duration: 0, paused: false, ad: false, loadedAt: Date.now() };
+function begin(entry) {
+  now = { item: entry, time: 0, duration: 0, paused: false, ad: false, loadedAt: Date.now() };
   lastProgress = Date.now();
   showNow();
 }
-async function load(t) {
-  begin(t);
+async function load(entry) {
+  begin(entry);
   try {
-    await bridge({ action: "load", session: session.id, url: watchURL(t.id) });
+    await bridge({ action: "load", session: session.id, url: watchURL(entry.id) });
   } catch (e) {
     status(e.message, "error");
   }
@@ -591,10 +576,10 @@ async function advance() {
   retire();
   const next = lib.queue.shift();
   if (next) await load(next);
-  else await stopAll("Kolejka zakończona");
+  else await stopAll(t("queueFinished"));
   changed();
 }
-async function stopAll(message = "Zatrzymano", kind = "") {
+async function stopAll(message = t("stopped"), kind = "") {
   const s = session;
   session = null;
   if (s) {
@@ -628,11 +613,11 @@ function watchBackend(s) {
     try {
       const result = await api("/status/" + s.backend);
       if (session !== s) return;
-      if (result.status.startsWith("Błąd:")) await stopAll(result.status, "error");
+      if (result.failed) await stopAll(result.status, "error");
       else if (result.read)
-        status(s.kind === "file" ? "Yamaha pobrała dane pliku MP3" : `Na ${s.name || "amplitunerze"} · Yamaha odbiera dźwięk`, "on");
+        status(s.kind === "file" ? t("fileReceived") : t("streamReceived", { name: s.name || t("aReceiver") }), "on");
       else if (Date.now() - since > 12000)
-        status("Yamaha nie pobrała audio. Sprawdź zaporę i przetestuj plik MP3.", "error");
+        status(t("notReceived"), "error");
       else status(result.status);
     } catch (e) {
       if (session === s) await stopAll(e.message, "error");
@@ -644,7 +629,7 @@ function watchBackend(s) {
 async function playFile(file) {
   if (!file || busy) return;
   if (file.size > 64 * 1024 * 1024) {
-    status("Wybierz plik MP3 do 64 MB.", "error");
+    status(t("fileTooBig"), "error");
     return;
   }
   busy = true;
@@ -653,12 +638,12 @@ async function playFile(file) {
     if (session) await stopAll(null);
     busy = true;
     const r = receiver();
-    const item = { title: file.name.replace(/\.mp3$/i, ""), channel: "Plik MP3" };
+    const item = { title: file.name.replace(/\.mp3$/i, ""), channel: t("mp3File") };
     if (r.local) {
       const s = { kind: "file", local: true, objectURL: URL.createObjectURL(file) };
       s.audio = new Audio(s.objectURL);
-      s.audio.onended = () => session === s && stopAll("Utwór zakończony");
-      s.audio.onerror = () => session === s && stopAll("Nie można odtworzyć pliku.", "error");
+      s.audio.onended = () => session === s && stopAll(t("trackFinished"));
+      s.audio.onerror = () => session === s && stopAll(t("cannotPlayFile"), "error");
       s.audio.ontimeupdate = () => {
         if (session !== s) return;
         now.time = s.audio.currentTime;
@@ -668,12 +653,12 @@ async function playFile(file) {
       session = s;
       now = { item, file: true, audio: true, time: 0, duration: 0, paused: false };
       await s.audio.play();
-      status("Na głośnikach laptopa", "on");
+      status(t("onSpeakers"), "on");
     } else {
       const backend = await startRemote("file", file);
       session = { kind: "file", backend, name: r.name };
       now = { item, file: true, time: 0, duration: 0, paused: false };
-      status("Oczekiwanie na odbiór audio…");
+      status(t("waitingReceiver"));
       watchBackend(session);
     }
   } catch (e) {
@@ -768,7 +753,7 @@ function onPlayer(event) {
 setInterval(() => {
   if (session?.kind !== "video" || !now || now.paused) return;
   if (Date.now() - lastProgress > 15000) {
-    status("Odtwarzacz nie gra. Otwórz go przyciskiem „Pokaż wideo”.", "error");
+    status(t("notPlaying"), "error");
     lastProgress = Date.now();
   }
 }, 3000);
@@ -834,16 +819,16 @@ $("clear").onclick = () => {
   if (button.dataset.confirm) {
     lib.queue = [];
     delete button.dataset.confirm;
-    button.textContent = "Wyczyść";
+    button.textContent = t("clear");
     changed();
     return;
   }
   button.dataset.confirm = "1";
-  button.textContent = "Na pewno?";
+  button.textContent = t("sure");
   clearTimeout(clearTimer);
   clearTimer = setTimeout(() => {
     delete button.dataset.confirm;
-    button.textContent = "Wyczyść";
+    button.textContent = t("clear");
   }, 3000);
 };
 document.addEventListener("keydown", (e) => {

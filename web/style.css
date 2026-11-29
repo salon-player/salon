@@ -203,6 +203,10 @@ svg {
   align-items: baseline;
   gap: 12px;
 }
+.brand-mark {
+  align-self: center;
+  border-radius: 6px;
+}
 .brand-name {
   font: 400 24px/1.1 var(--serif);
   letter-spacing: 0.01em;

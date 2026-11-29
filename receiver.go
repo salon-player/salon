@@ -42,7 +42,7 @@ func privateIPv4(s string) bool {
 func sameDevice(raw, ip string) (*url.URL, error) {
 	u, e := url.Parse(raw)
 	if e != nil || u.Scheme != "http" || u.User != nil || u.Hostname() != ip || !privateIPv4(ip) {
-		return nil, errors.New("Nieprawidłowy adres usługi amplitunera.")
+		return nil, errors.New(tr("Nieprawidłowy adres usługi amplitunera.", "Invalid receiver service address."))
 	}
 	return u, nil
 }
@@ -58,10 +58,10 @@ func readDescription(r Receiver) (Receiver, string, error) {
 	defer resp.Body.Close()
 	var d description
 	if resp.StatusCode != 200 || xml.NewDecoder(io.LimitReader(resp.Body, 512<<10)).Decode(&d) != nil {
-		return r, "", errors.New("Nie można odczytać opisu DLNA.")
+		return r, "", errors.New(tr("Nie można odczytać opisu DLNA.", "Cannot read the DLNA description."))
 	}
 	if !strings.Contains(strings.ToLower(d.Device.Manufacturer), "yamaha") {
-		return r, "", errors.New("Wybrane urządzenie nie jest amplitunerem Yamaha.")
+		return r, "", errors.New(tr("Wybrane urządzenie nie jest amplitunerem Yamaha.", "The selected device is not a Yamaha receiver."))
 	}
 	if d.Base != "" {
 		u, e = sameDevice(d.Base, r.IP)
@@ -83,7 +83,7 @@ func readDescription(r Receiver) (Receiver, string, error) {
 			return r, target.String(), nil
 		}
 	}
-	return r, "", errors.New("Urządzenie nie udostępnia AVTransport.")
+	return r, "", errors.New(tr("Urządzenie nie udostępnia AVTransport.", "The device does not offer AVTransport."))
 }
 
 // Search from each LAN interface so a VPN or a second adapter does not hide the renderer.
@@ -152,7 +152,7 @@ func discover() []Receiver {
 }
 func wake(ip string) error {
 	if !privateIPv4(ip) {
-		return errors.New("Wybierz amplituner w sieci domowej.")
+		return errors.New(tr("Wybierz amplituner w sieci domowej.", "Choose a receiver on the home network."))
 	}
 	resp, e := lanClient.Get("http://" + ip + "/YamahaExtendedControl/v1/main/setPower?power=on")
 	if e != nil {
@@ -189,7 +189,7 @@ func play(endpoint, media string, live bool) error {
 	if live {
 		profile = "DLNA.ORG_PN=MP3;DLNA.ORG_OP=00;DLNA.ORG_CI=1"
 	}
-	meta := `<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/"><item id="1" parentID="0" restricted="1"><dc:title>Muzyka z laptopa</dc:title><upnp:class>object.item.audioItem.musicTrack</upnp:class><res protocolInfo="http-get:*:audio/mpeg:` + profile + `">` + escaped(media) + `</res></item></DIDL-Lite>`
+	meta := `<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/"><item id="1" parentID="0" restricted="1"><dc:title>Salon</dc:title><upnp:class>object.item.audioItem.musicTrack</upnp:class><res protocolInfo="http-get:*:audio/mpeg:` + profile + `">` + escaped(media) + `</res></item></DIDL-Lite>`
 	e := soap(endpoint, "SetAVTransportURI", "<CurrentURI>"+escaped(media)+"</CurrentURI><CurrentURIMetaData>"+escaped(meta)+"</CurrentURIMetaData>")
 	if e != nil {
 		return e

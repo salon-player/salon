@@ -1,6 +1,8 @@
+<p align="center"><img src="branding/banner.svg" alt="Salon" width="640"></p>
+
 # Salon
 
-[English](README.md)
+[Strona projektu](https://salon-player.github.io/pl/) · [English](README.md)
 
 Spokojny odtwarzacz muzyki do salonu. Salon wyszukuje muzykę na YouTube, prowadzi kolejkę słuchania i odtwarza ją na laptopie albo przesyła do amplitunera Yamaha w sieci domowej. Powstał z myślą o muzyce klasycznej, jazzie i innym niespiesznym słuchaniu, a nie o imprezach.
 
@@ -20,7 +22,7 @@ Gotowe paczki dla Windows x64 i Linuksa x86-64 znajdziesz w [GitHub Releases](ht
 4. Przy każdym wyniku są trzy przyciski: **graj teraz**, **jako następny** i **na koniec kolejki**. Album otworzysz przyciskiem **Otwórz**, a potem zagrasz od początku albo dodasz w całości.
 5. Kolejka po prawej pokazuje przewidywany początek każdego utworu, łączny czas i godzinę zakończenia. **Przegląd kolejki** zawiera najdłuższy utwór, długie formy, powtórzenia i udział kanałów. Kolejność zmienisz przeciąganiem, a kolejkę możesz przetasować lub powtarzać. Kolejka i historia zostają zapamiętane do następnego uruchomienia.
 6. Pasek na dole steruje odtwarzaniem: pauza (także spacją), następny utwór, zatrzymanie i przewijanie. YouTube gra w osobnym, zminimalizowanym oknie odtwarzacza. Przycisk **Pokaż wideo** je otwiera, gdy chcesz zobaczyć obraz albo YouTube poprosi o potwierdzenie.
-7. Przycisk **Plik MP3** odtwarza lokalny plik do 64 MiB. Przycisk ◐ w nagłówku przełącza motyw: automatyczny, ciemny albo jasny.
+7. Przycisk **Plik MP3** odtwarza lokalny plik do 64 MiB. Przycisk ◐ w nagłówku przełącza motyw: automatyczny, ciemny albo jasny. Język (polski albo angielski) wynika z ustawień systemu; zmienna `SALON_LANG=pl` lub `SALON_LANG=en` go wymusza.
 
 Salon jest przenośny i nie zmienia ustawień systemu. Aby go odinstalować, usuń rozpakowany katalog oraz katalog ustawień `Salon` (`%APPDATA%\Salon` w Windows, `~/.config/Salon` w Linuksie). Ustawienia wcześniejszej wersji („Odtwarzacz Yamaha”) zostają przeniesione automatycznie przy pierwszym uruchomieniu.
 
@@ -40,7 +42,7 @@ Kod Go obsługuje sieć, wybudzenie, uruchamianie okna i wyszukiwanie w YouTube 
 
 ## Podpisywanie kodu i prywatność
 
-Zasady podpisywania wydań dla Windows (code signing policy) oraz polityka prywatności są opisane w [README.md](README.md#code-signing-policy). W skrócie: Salon nie ma telemetrii ani kont, a z YouTube i urządzeniami w sieci domowej łączy się tylko wtedy, gdy wyszukujesz, odtwarzasz albo szukasz amplitunera.
+Zasady podpisywania wydań dla Windows ([code signing policy](https://salon-player.github.io/pl/code-signing/)) oraz [polityka prywatności](https://salon-player.github.io/pl/privacy/) są opisane na stronie projektu. W skrócie: Salon nie ma telemetrii ani kont, a z YouTube i urządzeniami w sieci domowej łączy się tylko wtedy, gdy wyszukujesz, odtwarzasz albo szukasz amplitunera.
 
 ## Komponenty i licencje
 
