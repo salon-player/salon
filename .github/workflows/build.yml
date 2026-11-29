@@ -46,7 +46,10 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends ffmpeg xvfb xauth
           npm ci --prefix test --no-audit --no-fund
-          sudo env "PATH=$PATH" bash test/run.sh
+          # Ubuntu 24.04 blocks unprivileged user namespaces through AppArmor.
+          # Run the test as the runner user so the namespace maps the owner of the checkout.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          bash test/run.sh
       - name: Package Linux
         if: matrix.platform == 'linux'
         run: |
