@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>Odtwarzacz Yamaha</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <p>YAMAHA RX-V481</p>
+        <h1>Muzyka z laptopa</h1>
+      </header>
+      <section>
+        <h2>Wyjście dźwięku</h2>
+        <div class="row">
+          <select id="devices" aria-label="Wybierz amplituner">
+            <option value="local">Głośniki laptopa</option></select
+          ><button id="scan">Wyszukaj w sieci</button>
+        </div>
+        <p id="discovery" role="status"></p>
+      </section>
+      <section>
+        <h2>Odtwarzanie</h2>
+        <label for="url">Tytuł utworu lub link do YouTube</label>
+        <div class="row">
+          <input
+            type="text"
+            id="url"
+            placeholder="Czego chcesz posłuchać?"
+          /><button id="capture" class="primary">Odtwórz</button>
+        </div>
+        <details>
+          <summary>Odtwórz plik MP3</summary>
+          <div class="row file">
+            <input
+              id="mp3"
+              type="file"
+              accept=".mp3,audio/mpeg"
+              aria-label="Plik MP3"
+            /><button id="playFile">Graj z pliku</button>
+          </div>
+        </details>
+      </section>
+      <footer>
+        <div>
+          <span id="lamp"></span
+          ><strong id="status" role="status">Gotowy</strong>
+        </div>
+        <button id="stop" disabled>Zatrzymaj</button>
+      </footer>
+    </main>
+    <script src="bridge-id.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

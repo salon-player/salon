@@ -1,0 +1,113 @@
+name: Build and release
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.platform }} x64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux
+            runner: ubuntu-24.04
+            package: Yamaha-Player-Linux-x64.tar.gz
+          - platform: windows
+            runner: windows-2022
+            package: Yamaha-Player-Windows-x64.zip
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: 'stable'
+          cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - run: go vet ./...
+      - run: go test ./...
+      - name: Build portable application
+        run: python build.py ${{ matrix.platform }}
+      - name: Run Linux audio integration test
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg xvfb xauth
+          npm ci --prefix test --no-audit --no-fund
+          sudo env "PATH=$PATH" bash test/run.sh
+      - name: Package Linux
+        if: matrix.platform == 'linux'
+        run: |
+          mkdir packages
+          tar -C dist --transform='s,^linux,Yamaha-Player-Linux,' -czf packages/${{ matrix.package }} linux
+      - name: Package Windows
+        if: matrix.platform == 'windows'
+        run: |
+          New-Item -ItemType Directory -Path packages | Out-Null
+          python -c "import shutil; shutil.make_archive('packages/Yamaha-Player-Windows-x64', 'zip', 'dist/windows')"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: packages/${{ matrix.package }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 3
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    concurrency: publish-release
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check release version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(cat VERSION)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag="v$version"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          gh release list --exclude-drafts --limit 1000 --json tagName --jq '.[].tagName' > "$RUNNER_TEMP/published-tags"
+          if ! grep -Fxq "$tag" "$RUNNER_TEMP/published-tags"; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: steps.version.outputs.publish == 'true'
+        with:
+          pattern: Yamaha-Player-*
+          path: packages
+          merge-multiple: true
+          skip-decompress: true
+      - name: Publish packages and checksums
+        if: steps.version.outputs.publish == 'true'
+        working-directory: packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          files=(Yamaha-Player-Linux-x64.tar.gz Yamaha-Player-Windows-x64.zip)
+          tar -tzf "${files[0]}" > "$RUNNER_TEMP/linux-files"
+          grep -Fxq 'Yamaha-Player-Linux/Yamaha-Player' "$RUNNER_TEMP/linux-files"
+          unzip -tq "${files[1]}"
+          sha256sum "${files[@]}" > SHA256SUMS.txt
+          gh release create "$TAG" "${files[@]}" SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Yamaha Player $TAG" --generate-notes

@@ -1,0 +1,154 @@
+:root {
+  color-scheme: dark;
+  font:
+    16px/1.5 "Inter",
+    system-ui,
+    sans-serif;
+  background: #101816;
+  color: #e9f2e9;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  padding: clamp(22px, 6vw, 76px) 18px;
+}
+main {
+  max-width: 730px;
+  margin: auto;
+}
+header {
+  padding-bottom: 26px;
+}
+header p {
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: #a6c5a9;
+  font-size: 0.78rem;
+}
+h1 {
+  font-size: clamp(2.25rem, 6vw, 3.7rem);
+  font-weight: 560;
+  line-height: 1.07;
+  letter-spacing: -0.055em;
+  margin: 0;
+}
+h2 {
+  font-size: 1.22rem;
+  letter-spacing: -0.02em;
+  margin: 0 0 15px;
+}
+section {
+  border-top: 1px solid #47554c;
+  padding: 24px 0;
+}
+label {
+  display: block;
+  color: #ccdbce;
+  margin-bottom: 6px;
+}
+.row,
+footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+button,
+input,
+select {
+  font: inherit;
+  border: 1px solid #56665a;
+  border-radius: 7px;
+  color: inherit;
+  background: #1a241f;
+  padding: 9px 13px;
+  min-width: 0;
+}
+button,
+summary,
+select {
+  cursor: pointer;
+}
+input,
+select {
+  flex: 1;
+}
+button:hover {
+  border-color: #c0dabf;
+}
+button:disabled {
+  opacity: 0.47;
+  cursor: default;
+}
+.primary {
+  background: #c3e6a8;
+  color: #182715;
+  border-color: #b8d8a1;
+  font-weight: 650;
+}
+.hint,
+#discovery {
+  color: #b0beb2;
+  font-size: 0.91rem;
+}
+.hint {
+  margin: 12px 0 16px;
+}
+#discovery:empty {
+  display: none;
+}
+details {
+  margin-top: 22px;
+}
+summary {
+  color: #cedbd0;
+}
+.file {
+  margin-top: 10px;
+}
+footer {
+  justify-content: space-between;
+  border-top: 1px solid #47554c;
+  padding: 18px 0;
+  gap: 18px;
+}
+footer div {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+}
+#lamp {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: #8f9c90;
+}
+#lamp.on {
+  background: #bce596;
+}
+#lamp.error {
+  background: #ff986e;
+}
+strong {
+  font-size: 0.95rem;
+  font-weight: 540;
+}
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+summary:focus-visible {
+  outline: 2px solid #c3e6a8;
+  outline-offset: 3px;
+}
+@media (max-width: 520px) {
+  .row {
+    flex-wrap: wrap;
+  }
+  .row input,
+  .row select {
+    flex-basis: 100%;
+  }
+}

@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -eu
+TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+TMP_DIR="$(mktemp -d)"
+trap 'rm -rf "$TMP_DIR"' EXIT
+cd "$TMP_DIR"
+ffmpeg -hide_banner -loglevel error -f lavfi -i sine=frequency=440:duration=1 -codec:a libmp3lame sample.mp3
+unshare -Urn bash -eu -c '
+  ip link set lo up multicast on
+  ip addr add 192.168.207.9/24 dev lo
+  ip route add 224.0.0.0/4 dev lo src 192.168.207.9
+  xvfb-run -a node "$1/integration.cjs"
+' -- "$TEST_DIR"
+ffmpeg -v error -i embedded-received.mp3 -f s16le - | python3 -c '
+from array import array
+from sys import stdin
+audio=array("h",stdin.buffer.read())
+assert len(audio)>44100 and max(audio)>1000, "Brak zdekodowanego sygnału"
+print("Potwierdzono sygnał audio w odebranym strumieniu.")
+'
