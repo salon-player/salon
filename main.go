@@ -142,6 +142,7 @@ type app struct {
 	store          *store
 	origin, secret string
 	playMu         sync.Mutex
+	events         hub
 }
 
 func (a *app) stop() error {
@@ -331,6 +332,15 @@ func (a *app) handler() http.Handler {
 			return
 		}
 		jsonReply(w, map[string]any{"cache": a.store.cacheSize()})
+	})
+	mux.HandleFunc("POST /notify", a.notifyHandler)
+	// Actions from Salon's notifications reach the panel through this stream.
+	mux.HandleFunc("GET /events", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("key") != a.secret {
+			http.Error(w, tr("Brak dostępu.", "Access denied."), 403)
+			return
+		}
+		a.events.serve(w, r)
 	})
 	mux.HandleFunc("POST /lookup", func(w http.ResponseWriter, r *http.Request) {
 		query, filter := r.URL.Query().Get("q"), r.URL.Query().Get("filter")

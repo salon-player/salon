@@ -255,6 +255,11 @@ async function command(msg, sender) {
     case "notify":
       await notify(s, msg);
       return { ok: true };
+    case "focus": {
+      const panel = await chrome.tabs.get(s.panel);
+      await chrome.windows.update(panel.windowId, { focused: true });
+      return { ok: true };
+    }
     case "stop":
       await finish(s, msg.message || null);
       return { ok: true };

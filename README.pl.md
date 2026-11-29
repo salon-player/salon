@@ -21,12 +21,12 @@ Gotowe paczki dla Windows x64 i Linuksa x86-64 znajdziesz w [GitHub Releases](ht
 3. Wpisz kompozytora, utwór lub wykonawcę i naciśnij Enter. Klawisz `/` przenosi do pola wyszukiwania. Wyniki możesz zawęzić do **długich form** (ponad 20 minut) albo do **albumów i playlist**. Wklejony link YouTube otwiera od razu film lub playlistę.
 4. Przy każdym wyniku są trzy przyciski: **graj teraz**, **jako następny** i **na koniec kolejki**. Album otworzysz przyciskiem **Otwórz**, a potem zagrasz od początku albo dodasz w całości.
 5. Kolejka po prawej pokazuje przewidywany początek każdego utworu, łączny czas i godzinę zakończenia. **Przegląd kolejki** zawiera najdłuższy utwór, długie formy, powtórzenia i udział kanałów. Kolejność zmienisz przeciąganiem, a kolejkę możesz przetasować lub powtarzać. Kolejka, ostatnie wyszukiwania, wybrane wyjście i filtr wracają przy następnym uruchomieniu. Utwór przerwany zamknięciem Salonu wraca na początek kolejki i gra dalej od miejsca, w którym przerwano.
-6. Pasek na dole steruje odtwarzaniem: pauza (także spacją), poprzedni i następny utwór, zatrzymanie i przewijanie. Odtwarzaniem sterujesz też z panelu multimediów systemu (MPRIS w Linuksie, nakładka multimediów w Windows) i klawiszami multimedialnymi; poprzedni i następny utwór pochodzą z kolejki Salonu, a nie z propozycji YouTube. Gdy okno Salonu jest w tle, powiadomienie systemowe pokazuje każdy nowy utwór, z przyciskiem przejścia do następnego. YouTube gra w osobnym, zminimalizowanym oknie odtwarzacza. Przycisk **Pokaż wideo** je otwiera, gdy chcesz zobaczyć obraz albo YouTube poprosi o potwierdzenie.
+6. Pasek na dole steruje odtwarzaniem: pauza (także spacją), poprzedni i następny utwór, zatrzymanie i przewijanie. Odtwarzaniem sterujesz też z panelu multimediów systemu (MPRIS w Linuksie, nakładka multimediów w Windows) i klawiszami multimedialnymi; poprzedni i następny utwór pochodzą z kolejki Salonu, a nie z propozycji YouTube. Gdy okno Salonu jest w tle, powiadomienie od Salonu (z jego nazwą i ikoną) pokazuje każdy nowy utwór z miniaturą, a w Linuksie także przycisk przejścia do następnego. YouTube gra w osobnym, zminimalizowanym oknie odtwarzacza. Przycisk **Pokaż wideo** je otwiera, gdy chcesz zobaczyć obraz albo YouTube poprosi o potwierdzenie.
 7. **Historia słuchania** pokazuje utwory pogrupowane według dni, z godziną odtworzenia i liczbą odtworzeń. Każdy można zagrać ponownie, jako następny albo dodać na koniec kolejki.
 8. Przycisk **Plik MP3** odtwarza lokalny plik do 64 MiB. Przycisk ◐ w nagłówku przełącza motyw: automatyczny, ciemny albo jasny.
 9. **Ustawienia** (koło zębate w prawym górnym rogu): język, motyw, przywracanie kolejki, wznawianie przerwanego utworu, powiadomienia, zapisywanie historii, zapomnienie amplitunera oraz czyszczenie historii, ostatnich wyszukiwań i zapisanych wyników. Język (polski albo angielski) domyślnie wynika z ustawień systemu; zmienna `SALON_LANG=pl` lub `SALON_LANG=en` wymusza go niezależnie od ustawień.
 
-Salon nie zmienia ustawień systemu. Swoje dane trzyma w trzech miejscach, widocznych na dole okna ustawień:
+Poza rejestracją powiadomień w Windows (zob. niżej) Salon nie zmienia ustawień systemu. Swoje dane trzyma w trzech miejscach, widocznych na dole okna ustawień:
 
 | | Windows | Linux |
 | --- | --- | --- |
@@ -36,7 +36,7 @@ Salon nie zmienia ustawień systemu. Swoje dane trzyma w trzech miejscach, widoc
 
 W Linuksie obowiązują zmienne `XDG_CONFIG_HOME`, `XDG_STATE_HOME` i `XDG_CACHE_HOME`. Dla **wersji przenośnej**, np. na pendrivie, utwórz katalog `data` obok programu: Salon zapisze wtedy wszystko tam, a nic w profilu użytkownika. Zmienna `SALON_HOME` wskazuje taki katalog wprost. Pliki Salonu 0.3 (katalog `Salon`) i wcześniejszego „Odtwarzacza Yamaha” zostają przeniesione automatycznie przy pierwszym uruchomieniu.
 
-Aby odinstalować Salon, usuń rozpakowany katalog oraz trzy katalogi `salon-player` wymienione powyżej.
+Aby powiadomienia nosiły jego nazwę, Salon rejestruje się w Windows dla bieżącego użytkownika (`HKCU\Software\Classes\AppUserModelId\SalonPlayer`). Aby odinstalować Salon, usuń rozpakowany katalog, trzy katalogi `salon-player` wymienione powyżej oraz, w Windows, ten klucz rejestru.
 
 ## Pierwsze połączenie z Yamahą
 

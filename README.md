@@ -17,7 +17,7 @@ Salon runs on Windows x64 and Linux x86-64. It opens a single window built on it
 - **Picks up where you left off**: the queue, recent searches, the chosen output and search filter come back on the next start. A piece interrupted by closing Salon returns to the top of the queue and continues from where it stopped.
 - **Settings** (the gear in the top right corner): language, theme, restoring the queue, resuming, notifications, keeping history, forgetting the saved receiver, clearing history, recent searches and saved search results.
 - **Playback bar** with pause (also the space bar), previous, next, stop and seek. YouTube plays in a separate minimised player window; **Show video** brings it up.
-- **System media controls**: play, pause, next and previous from the media panel of the system (MPRIS on Linux, the Windows media overlay) and the keyboard's media keys. Next and previous follow Salon's queue, not YouTube's suggestions. While the Salon window is in the background, a system notification shows each new piece, with a button for the next one.
+- **System media controls**: play, pause, next and previous from the media panel of the system (MPRIS on Linux, the Windows media overlay) and the keyboard's media keys. Next and previous follow Salon's queue, not YouTube's suggestions. While the Salon window is in the background, a notification from Salon (with its own name and icon) shows each new piece with its thumbnail, and on Linux a button for the next one.
 - **Output**: laptop speakers or a Yamaha receiver over DLNA. The receiver is woken up automatically, and the music reaches it as one continuous MP3 stream (44.1 kHz, 192 kb/s) across tracks.
 - **MP3 file** playback for local files up to 64 MiB.
 - Dark, light or automatic theme, in English or Polish. The language follows the system unless chosen in the settings; `SALON_LANG=en` or `SALON_LANG=pl` overrides both.
@@ -30,7 +30,7 @@ Packages for Windows x64 and Linux x86-64 are in [GitHub Releases](https://githu
 2. Pick the audio output in the top right corner. You can try the player straight away on the **laptop speakers**.
 3. Type a composer, work or performer and press Enter. The `/` key jumps to the search field.
 
-Salon changes no system settings. It keeps its data in three places, shown at the bottom of the settings dialog:
+Apart from registering its notifications on Windows (see below), Salon changes no system settings. It keeps its data in three places, shown at the bottom of the settings dialog:
 
 | | Windows | Linux |
 | --- | --- | --- |
@@ -40,7 +40,7 @@ Salon changes no system settings. It keeps its data in three places, shown at th
 
 On Linux the `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME` variables are respected. For a **portable copy**, for example on a USB stick, create a folder named `data` next to the program: Salon then keeps everything there and nothing in the user profile. `SALON_HOME` points to such a folder explicitly. Files of Salon 0.3 (the `Salon` settings folder) are moved to the new places on the first start.
 
-To uninstall Salon, delete the unpacked folder and the three `salon-player` folders above.
+To show notifications under its own name, Salon registers itself for the current user on Windows (`HKCU\Software\Classes\AppUserModelId\SalonPlayer`). To uninstall Salon, delete the unpacked folder, the three `salon-player` folders above and, on Windows, that registry key.
 
 ## First connection to a Yamaha receiver
 

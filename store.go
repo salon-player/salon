@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"sync"
 	"time"
 )
@@ -253,7 +252,8 @@ func (s *store) migrate(old string, settings *Settings) {
 	os.Remove(old)
 }
 
-// Search results and albums are kept for a while, so going back, opening the
+// Search results and albums are kept for a while (thumbnails for
+// notifications sit next to them), so going back, opening the
 // same album again or repeating a search does not wait for YouTube.
 const (
 	searchLife   = 6 * time.Hour
@@ -301,7 +301,7 @@ func (s *store) cacheSize() int64 {
 	var total int64
 	entries, _ := os.ReadDir(s.results())
 	for _, entry := range entries {
-		if info, e := entry.Info(); e == nil && strings.HasSuffix(entry.Name(), ".json") {
+		if info, e := entry.Info(); e == nil && !entry.IsDir() {
 			total += info.Size()
 		}
 	}

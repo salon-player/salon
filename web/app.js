@@ -695,17 +695,23 @@ function begin(entry) {
   showNow();
   announce(entry);
 }
-// Tells about the new piece with a system notification while Salon is in the background.
+// Tells about the new piece with a system notification while Salon is in the
+// background: Salon's own when the system allows it, the engine's otherwise.
 function announce(entry) {
   if (!settings.notify || session?.kind !== "video" || (!document.hidden && document.hasFocus())) return;
-  bridge({
-    action: "notify",
-    session: session.id,
-    videoId: entry.id,
-    title: entry.title,
-    channel: entry.channel,
-    next: state.queue[0]?.title || "",
-  }).catch(() => {});
+  const piece = { title: entry.title, channel: entry.channel, next: state.queue[0]?.title || "" };
+  const id = session.id;
+  api("/notify", JSON.stringify({ id: entry.id, ...piece }), JSON_TYPE).catch(() =>
+    bridge({ action: "notify", session: id, videoId: entry.id, ...piece }).catch(() => {}),
+  );
+}
+// Buttons of Salon's own notifications.
+function listen() {
+  const events = new EventSource("/events?" + new URLSearchParams({ key }));
+  events.onmessage = (e) => {
+    if (e.data === "next" && session?.kind === "video") advance();
+    else if (e.data === "show" && session?.kind === "video") bridge({ action: "focus", session: session.id }).catch(() => {});
+  };
 }
 async function load(entry) {
   begin(entry);
@@ -1136,6 +1142,7 @@ fetch("/config")
   .then((r) => r.json())
   .then((c) => {
     key = c.key;
+    listen();
     settings = { ...settings, ...c.settings };
     places = c.places;
     cacheBytes = c.cache || 0;
