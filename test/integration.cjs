@@ -11,7 +11,7 @@ const ip = "192.168.207.9",
   actions = [],
   audio = [],
   servers = [];
-let child, browser, udp;
+let child, browser, udp, panel;
 const listen = async (port, host, handler) => {
   const srv = http.createServer(handler);
   servers.push(srv);
@@ -116,6 +116,7 @@ const listen = async (port, host, handler) => {
   const page =
     context.pages().find((p) => p.url().includes("127.0.0.1")) ||
     (await context.newPage());
+  panel = page;
   page.on("pageerror", (e) => console.error(e));
   page.on("console", (m) => console.log("UI", m.type(), m.text()));
   // The --app window already shows the panel; navigating to the same address
@@ -177,13 +178,22 @@ const listen = async (port, host, handler) => {
   // Laptop speakers: the player window opens without the receiver and closes on stop.
   await page.locator("#devices").selectOption("local");
   await page.locator("#historyBox summary").click();
+  // History lists the newest first: B, then A. A plays a steady tone and does not end by itself.
   await page.locator("#history .actions button").nth(1).click();
+  // Listen before clicking, so a quick window is not missed.
+  const opened = context.waitForEvent("page", { timeout: 12000 });
   await page.locator("#playpause").click();
-  const localPlayer = await context.waitForEvent("page", { timeout: 12000 });
-  await localPlayer.waitForURL("https://www.youtube.com/watch*", { timeout: 8000 });
+  const localPlayer = await opened;
+  await localPlayer.waitForURL("https://www.youtube.com/watch?v=AAAAAAAAAAA", { timeout: 8000 });
   await statusIs("Na głośnikach laptopa");
+  const closed = localPlayer.isClosed()
+    ? Promise.resolve()
+    : localPlayer.waitForEvent("close", { timeout: 8000 });
   await page.locator("#stop").click();
-  await localPlayer.waitForEvent("close", { timeout: 8000 });
+  await closed;
+  await page.waitForFunction(
+    () => document.querySelector("#status").textContent === "Zatrzymano",
+  );
   console.log("Local playback started and stopped");
   const info = await context.newPage();
   await info.goto("chrome://extensions-internals");
@@ -205,9 +215,16 @@ const listen = async (port, host, handler) => {
   ]);
   console.log("PASS", actions);
 })()
-  .catch((e) => {
+  .catch(async (e) => {
     console.error(e);
     process.exitCode = 1;
+    if (panel)
+      console.error(
+        "Panel status:",
+        await panel.locator("#status").textContent().catch(String),
+        "| pages:",
+        browser?.pages().map((p) => p.url()),
+      );
   })
   .finally(async () => {
     if (browser) await browser.close();

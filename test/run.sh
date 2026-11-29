@@ -9,7 +9,8 @@ unshare -Urn bash -eu -c '
   ip link set lo up multicast on
   ip addr add 192.168.207.9/24 dev lo
   ip route add 224.0.0.0/4 dev lo src 192.168.207.9
-  xvfb-run -a node "$1/integration.cjs"
+  # Without WAYLAND_DISPLAY the engine draws on Xvfb, not on the desktop.
+  env -u WAYLAND_DISPLAY xvfb-run -a node "$1/integration.cjs"
 ' -- "$TEST_DIR"
 ffmpeg -v error -i embedded-received.mp3 -f s16le - | python3 -c '
 from array import array
