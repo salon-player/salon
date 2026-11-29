@@ -1,3 +1,3 @@
-module yamaha-player
+module salon
 
 go 1.23

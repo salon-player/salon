@@ -393,14 +393,18 @@ func main() {
 	}
 	a := &app{origin: "http://" + l.Addr().String(), secret: token()}
 	if root, e := os.UserConfigDir(); e == nil {
-		dir := filepath.Join(root, "Yamaha-LAN-Player")
+		dir := filepath.Join(root, "Salon")
+		// Keep the receiver, queue and engine profile of the earlier "Yamaha Player".
+		if _, e := os.Stat(dir); errors.Is(e, fs.ErrNotExist) {
+			os.Rename(filepath.Join(root, "Yamaha-LAN-Player"), dir)
+		}
 		if os.MkdirAll(dir, 0700) == nil {
 			a.conf = filepath.Join(dir, "receiver.json")
 			p, _ := os.ReadFile(a.conf)
 			json.Unmarshal(p, &a.saved)
 		}
 	}
-	fmt.Println("Odtwarzacz Yamaha •", a.origin)
+	fmt.Println("Salon •", a.origin)
 	srv := &http.Server{Handler: a.handler(), ReadHeaderTimeout: 5 * time.Second}
 	go func() {
 		if e := srv.Serve(l); e != nil && e != http.ErrServerClosed {
@@ -408,7 +412,7 @@ func main() {
 		}
 	}()
 	done := make(chan struct{})
-	if !strings.EqualFold(os.Getenv("YAMAHA_NO_BROWSER"), "1") {
+	if !strings.EqualFold(os.Getenv("SALON_NO_BROWSER"), "1") {
 		if a.conf == "" {
 			log.Fatal("Brak dostępu do katalogu profilu.")
 		}

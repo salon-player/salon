@@ -63,10 +63,10 @@ const listen = async (port, host, handler) => {
       from.address,
     ),
   );
-  child = spawn(path.join(dist, "Yamaha-Player"), {
+  child = spawn(path.join(dist, "Salon"), {
     env: {
       ...process.env,
-      YAMAHA_NO_BROWSER: "1",
+      SALON_NO_BROWSER: "1",
       XDG_CONFIG_HOME: process.cwd() + "/test-config",
     },
   });

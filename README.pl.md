@@ -1,0 +1,52 @@
+# Salon
+
+[English](README.md)
+
+Spokojny odtwarzacz muzyki do salonu. Salon wyszukuje muzykę na YouTube, prowadzi kolejkę słuchania i odtwarza ją na laptopie albo przesyła do amplitunera Yamaha w sieci domowej. Powstał z myślą o muzyce klasycznej, jazzie i innym niespiesznym słuchaniu, a nie o imprezach.
+
+Aplikacja działa na Windows x64 i Linuksie x86-64. Otwiera jedno okno we własnym silniku [Helium](https://github.com/imputnet/helium) z wbudowanym komponentem uBlock Origin. Profil aplikacji jest oddzielony od Twojej przeglądarki. Nie trzeba zakładać konta ani instalować rozszerzeń.
+
+## Pobieranie i wydania
+
+Gotowe paczki dla Windows x64 i Linuksa x86-64 znajdziesz w [GitHub Releases](https://github.com/salon-player/salon/releases/latest). Plik `SHA256SUMS.txt` zawiera sumy kontrolne obu paczek.
+
+[GitHub Actions](https://github.com/salon-player/salon/actions/workflows/build.yml) buduje obie platformy po zmianach na `main`, w pull requestach oraz na żądanie. Archiwa z danego uruchomienia są dostępne przez trzy dni. Aby opublikować kolejne wydanie, zwiększ numer w pliku `VERSION` i prześlij zmianę na `main`. Po pomyślnym zakończeniu obu zadań workflow publikuje nową wersję wraz z paczkami w Releases.
+
+## Uruchomienie
+
+1. Rozpakuj całą paczkę. W Windows uruchom `Salon.exe`, w Linuksie `./Salon`. Katalogi `engine` i `bridge` muszą znajdować się obok programu.
+2. Wybierz wyjście dźwięku w prawym górnym rogu. Możesz od razu sprawdzić odtwarzacz na **głośnikach laptopa**.
+3. Wpisz kompozytora, utwór lub wykonawcę i naciśnij Enter. Klawisz `/` przenosi do pola wyszukiwania. Wyniki możesz zawęzić do **długich form** (ponad 20 minut) albo do **albumów i playlist**. Wklejony link YouTube otwiera od razu film lub playlistę.
+4. Przy każdym wyniku są trzy przyciski: **graj teraz**, **jako następny** i **na koniec kolejki**. Album otworzysz przyciskiem **Otwórz**, a potem zagrasz od początku albo dodasz w całości.
+5. Kolejka po prawej pokazuje przewidywany początek każdego utworu, łączny czas i godzinę zakończenia. **Przegląd kolejki** zawiera najdłuższy utwór, długie formy, powtórzenia i udział kanałów. Kolejność zmienisz przeciąganiem, a kolejkę możesz przetasować lub powtarzać. Kolejka i historia zostają zapamiętane do następnego uruchomienia.
+6. Pasek na dole steruje odtwarzaniem: pauza (także spacją), następny utwór, zatrzymanie i przewijanie. YouTube gra w osobnym, zminimalizowanym oknie odtwarzacza. Przycisk **Pokaż wideo** je otwiera, gdy chcesz zobaczyć obraz albo YouTube poprosi o potwierdzenie.
+7. Przycisk **Plik MP3** odtwarza lokalny plik do 64 MiB. Przycisk ◐ w nagłówku przełącza motyw: automatyczny, ciemny albo jasny.
+
+Salon jest przenośny i nie zmienia ustawień systemu. Aby go odinstalować, usuń rozpakowany katalog oraz katalog ustawień `Salon` (`%APPDATA%\Salon` w Windows, `~/.config/Salon` w Linuksie). Ustawienia wcześniejszej wersji („Odtwarzacz Yamaha”) zostają przeniesione automatycznie przy pierwszym uruchomieniu.
+
+## Pierwsze połączenie z Yamahą
+
+Podłącz laptop i amplituner do tej samej sieci domowej. Na amplitunerze włącz **Setup → Network → Network Standby → On** oraz **DMC Control → Enable**. Przy pierwszym wyszukiwaniu włącz amplituner, kliknij **Szukaj w sieci** i wybierz go z listy. Aplikacja zapamiętuje adres i wysyła polecenie wybudzenia przy następnym odtwarzaniu. Po zmianie adresu IP użyj ponownie wyszukiwania. Jeśli Windows zapyta o dostęp sieciowy programu, wybierz sieć prywatną.
+
+Do testu sprzętu użyj najpierw krótkiego pliku MP3, potem utworu z YouTube. Plik ma znaną długość. Dźwięk z YouTube jest kodowany w trakcie odtwarzania do stereofonicznego MP3 44,1 kHz, 192 kb/s i płynie jednym ciągłym strumieniem także między utworami. Amplituner sam pobiera go po HTTP na polecenie DLNA. Bufor w odbiorniku może opóźnić początek odtwarzania. Gdy plik działa, a strumień milczy, oznacza to, że trzeba zweryfikować obsługę strumienia bez podanej długości na danym oprogramowaniu amplitunera.
+
+Przy przekazywaniu dźwięku do Yamahy program przechwytuje wyłącznie własny odtwarzacz. Ustawienia domyślnych głośników i mikrofonu w systemie nie wymagają zmian. Aplikację sprawdzono z modelem RX-V481 ([instrukcja: DLNA, formaty i ustawienia sieciowe](https://europe.yamaha.com/files/download/other_assets/5/794355/RX-V481_RX-V481D_Manual_English.pdf)).
+
+## Rozwój
+
+Z katalogu źródeł uruchom `python3 build.py linux`, a następnie `./dist/linux/Salon`. Wersję dla Windows zbudujesz również na Linuksie przez `python3 build.py windows`. Budowanie wymaga Go 1.23+ oraz Pythona 3.12+. Skrypt pobiera przypiętą wersję silnika z repozytorium producenta i weryfikuje SHA-256. Wygenerowane katalogi w `dist` zawierają kompletną aplikację.
+
+Kod Go obsługuje sieć, wybudzenie, uruchamianie okna i wyszukiwanie w YouTube bez klucza API. Katalog `web` zawiera panel z kolejką, a `bridge` okno odtwarzacza i integrację audio w prywatnym profilu silnika. Testy jednostkowe uruchomisz przez `go test ./...`. Test integracyjny na Linuksie wykorzystuje sztuczny odbiornik w osobnej przestrzeni sieciowej; instrukcję zawiera [test/README.md](test/README.md).
+
+## Podpisywanie kodu i prywatność
+
+Zasady podpisywania wydań dla Windows (code signing policy) oraz polityka prywatności są opisane w [README.md](README.md#code-signing-policy). W skrócie: Salon nie ma telemetrii ani kont, a z YouTube i urządzeniami w sieci domowej łączy się tylko wtedy, gdy wyszukujesz, odtwarzasz albo szukasz amplitunera.
+
+## Komponenty i licencje
+
+- [Helium i jego komponent uBlock Origin](https://github.com/imputnet/helium), [kod komponentu uBlock Origin](https://github.com/imputnet/uBlock), [silnik dla Linuksa](https://github.com/imputnet/helium-linux/releases/tag/0.22.5.1), [silnik dla Windows](https://github.com/imputnet/helium-windows/releases/tag/0.22.5.1). Skuteczność filtrowania na YouTube zależy od serwisu i bieżących filtrów.
+- Kodowanie MP3 wykorzystuje niezmieniony [lamejs 1.2.1](https://github.com/zhuker/lamejs) oparty na [LAME](https://lame.sourceforge.io/). Katalog `licenses` zawiera informacje licencyjne i źródła lamejs. Lista komponentów Chromium jest dostępna w silniku pod `chrome://credits`.
+
+Salon jest udostępniany na licencji [GNU Affero General Public License v3.0](LICENSE).
+
+Yamaha jest znakiem towarowym Yamaha Corporation. Salon jest niezależnym projektem, niezwiązanym z firmą Yamaha ani z YouTube.

@@ -118,7 +118,7 @@ async function start(msg, sender) {
     id: msg.local ? crypto.randomUUID() : msg.id,
     local: !!msg.local,
     key: msg.key,
-    name: String(msg.name || "Yamaha"),
+    name: String(msg.name || "amplituner"),
   };
   await chrome.storage.session.set({ playing: s });
   if (s.local) {

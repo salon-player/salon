@@ -45,9 +45,10 @@ def build(target):
             folder.rename(engine)
     for folder in ["bridge", "licenses"]:
         shutil.copytree(ROOT / folder, dest / folder, dirs_exist_ok=True)
-    shutil.copy2(ROOT / "README.md", dest)
+    for name in ["README.md", "README.pl.md", "LICENSE"]:
+        shutil.copy2(ROOT / name, dest)
     flags = "-s -w"
-    output = "Yamaha-Player"
+    output = "Salon"
     if target == "windows":
         flags += " -H=windowsgui"
         output += ".exe"
