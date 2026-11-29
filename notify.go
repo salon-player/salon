@@ -27,13 +27,9 @@ type notice struct {
 
 var errNoNotifications = errors.New("notifications are not available")
 
-// icon is Salon's icon, shipped next to the program in the bridge folder.
+// icon is Salon's icon, shipped in the bridge folder.
 func icon() string {
-	exe, e := os.Executable()
-	if e != nil {
-		return ""
-	}
-	path := filepath.Join(filepath.Dir(exe), "bridge", "icon-128.png")
+	path := filepath.Join(locateInstall().Resources, "bridge", "icon-128.png")
 	if !exists(path) {
 		return ""
 	}

@@ -17,7 +17,6 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -440,19 +439,14 @@ func (a *app) handler() http.Handler {
 	})
 }
 func runEngine(address string, p places) (*exec.Cmd, error) {
-	exe, e := os.Executable()
-	if e != nil {
-		return nil, e
-	}
-	root := filepath.Dir(exe)
-	name := "chrome"
-	if runtime.GOOS == "windows" {
-		name = "chrome.exe"
+	in := locateInstall()
+	if in.Engine == "" {
+		return nil, errors.New("cannot find the program folder")
 	}
 	// --test-type hides the engine's warning bar about the allowlist flag,
 	// which tab capture needs to work without a click on the extension.
-	args := []string{"--app=" + address, "--user-data-dir=" + p.profile(), "--disk-cache-dir=" + p.engineCache(), "--load-extension=" + filepath.Join(root, "bridge"), "--allowlisted-extension-id=" + bridgeID, "--test-type", "--lang=" + tr("pl", "en-US"), "--no-first-run", "--no-default-browser-check", "--autoplay-policy=no-user-gesture-required", "--disable-background-mode", "--window-size=1080,780"}
-	cmd := exec.Command(filepath.Join(root, "engine", name), args...)
+	args := []string{"--app=" + address, "--user-data-dir=" + p.profile(), "--disk-cache-dir=" + p.engineCache(), "--load-extension=" + filepath.Join(in.Resources, "bridge"), "--allowlisted-extension-id=" + bridgeID, "--test-type", "--lang=" + tr("pl", "en-US"), "--no-first-run", "--no-default-browser-check", "--autoplay-policy=no-user-gesture-required", "--disable-background-mode", "--window-size=1080,780"}
+	cmd := exec.Command(in.Engine, args...)
 	return cmd, cmd.Start()
 }
 func main() {

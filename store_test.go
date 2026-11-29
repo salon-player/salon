@@ -249,3 +249,16 @@ func TestChooseLanguage(t *testing.T) {
 		t.Fatal("settings choose the language unless SALON_LANG overrides it")
 	}
 }
+
+func TestInstallLayout(t *testing.T) {
+	mac := installFor("darwin", "/Applications/Salon.app/Contents/MacOS")
+	if mac.Dir != "/Applications" || mac.Resources != "/Applications/Salon.app/Contents/Resources" || mac.Engine != "/Applications/Salon.app/Contents/Frameworks/Helium.app/Contents/MacOS/Helium" {
+		t.Errorf("macOS app: %+v", mac)
+	}
+	if plain := installFor("darwin", "/tmp/Salon"); plain.Engine != "/tmp/Salon/engine/chrome" {
+		t.Errorf("macOS folder: %+v", plain)
+	}
+	if linux := installFor("linux", "/opt/Salon"); linux.Dir != "/opt/Salon" || linux.Resources != "/opt/Salon" || linux.Engine != "/opt/Salon/engine/chrome" {
+		t.Errorf("Linux: %+v", linux)
+	}
+}

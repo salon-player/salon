@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   build:
-    name: Build ${{ matrix.platform }} x64
+    name: Build ${{ matrix.platform }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     strategy:
@@ -25,6 +25,12 @@ jobs:
           - platform: windows
             runner: windows-2022
             package: Salon-Windows-x64.zip
+          - platform: macos-arm64
+            runner: macos-15
+            package: Salon-macOS-arm64.zip
+          - platform: macos-x64
+            runner: macos-15-intel
+            package: Salon-macOS-x64.zip
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -60,6 +66,22 @@ jobs:
         run: |
           New-Item -ItemType Directory -Path packages | Out-Null
           python -c "import shutil; shutil.make_archive('packages/Salon-Windows-x64', 'zip', 'dist/windows')"
+      - name: Start Salon.app
+        if: startsWith(matrix.platform, 'macos')
+        run: bash test/macos-smoke.sh "dist/${{ matrix.platform }}/Salon.app" "$RUNNER_TEMP/salon-${{ matrix.platform }}.png"
+      - name: Package macOS
+        if: startsWith(matrix.platform, 'macos')
+        run: |
+          mkdir packages
+          # ditto keeps the engine's symbolic links and signatures.
+          ditto -c -k --sequesterRsrc --keepParent "dist/${{ matrix.platform }}/Salon.app" "packages/${{ matrix.package }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: startsWith(matrix.platform, 'macos')
+        with:
+          name: screenshot-${{ matrix.platform }}
+          path: ${{ runner.temp }}/salon-${{ matrix.platform }}.png
+          if-no-files-found: warn
+          retention-days: 3
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: packages/${{ matrix.package }}
@@ -106,10 +128,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}
         run: |
-          files=(Salon-Linux-x64.tar.gz Salon-Windows-x64.zip)
+          files=(Salon-Linux-x64.tar.gz Salon-Windows-x64.zip Salon-macOS-arm64.zip Salon-macOS-x64.zip)
           tar -tzf "${files[0]}" > "$RUNNER_TEMP/linux-files"
           grep -Fxq 'Salon-Linux/Salon' "$RUNNER_TEMP/linux-files"
           unzip -tq "${files[1]}"
+          for mac in "${files[2]}" "${files[3]}"; do
+            unzip -Z1 "$mac" | grep -Fxq 'Salon.app/Contents/MacOS/Salon'
+          done
           sha256sum "${files[@]}" > SHA256SUMS.txt
           gh release create "$TAG" "${files[@]}" SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \

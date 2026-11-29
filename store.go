@@ -39,8 +39,8 @@ type places struct {
 func locate() (places, error) {
 	home := os.Getenv("SALON_HOME")
 	if home == "" {
-		if exe, e := os.Executable(); e == nil {
-			if dir := filepath.Join(filepath.Dir(exe), "data"); isDir(dir) {
+		if in := locateInstall(); in.Dir != "" {
+			if dir := filepath.Join(in.Dir, "data"); isDir(dir) {
 				home = dir
 			}
 		}
