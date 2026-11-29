@@ -16,14 +16,34 @@
   --accent-ink: #17130b;
   --danger: #d58f78;
   --ok: #a3b98f;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.75 6 6.25l4.5-4.5' fill='none' stroke='%23a59d8f' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua",
     "URW Palladio L", P052, "Noto Serif", Georgia, serif;
   --sans: Inter, "Segoe UI", "Noto Sans", system-ui, sans-serif;
   --radius: 10px;
   --ease: cubic-bezier(0.2, 0.6, 0.2, 1);
 }
+/* Light theme: chosen in the panel, or following the system when set to automatic. */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f4f0e7;
+  --panel: #f9f6ef;
+  --raised: #fffdf8;
+  --hover: #efe9dd;
+  --line: #e2dbcd;
+  --line-strong: #cfc6b4;
+  --text: #25211b;
+  --muted: #6b6356;
+  --faint: #9a917f;
+  --accent: #8a6a31;
+  --accent-soft: rgba(138, 106, 49, 0.1);
+  --accent-ink: #fffaf0;
+  --danger: #a54f36;
+  --ok: #57764a;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.75 6 6.25l4.5-4.5' fill='none' stroke='%236b6356' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
 @media (prefers-color-scheme: light) {
-  :root {
+  :root:not([data-theme="dark"]) {
     color-scheme: light;
     --bg: #f4f0e7;
     --panel: #f9f6ef;
@@ -39,6 +59,7 @@
     --accent-ink: #fffaf0;
     --danger: #a54f36;
     --ok: #57764a;
+    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.75 6 6.25l4.5-4.5' fill='none' stroke='%236b6356' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   }
 }
 
@@ -204,13 +225,27 @@ svg {
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
+/* Own chevron instead of the native arrow, which sits against the rounded edge. */
 select {
   max-width: 300px;
   min-width: 0;
   border: 1px solid var(--line-strong);
   border-radius: 999px;
+  -webkit-appearance: none;
+  appearance: none;
+  background-color: var(--raised);
+  background-image: var(--chevron);
+  background-position: right 15px center;
+  background-size: 12px 8px;
+  background-repeat: no-repeat;
+  padding: 6px 38px 6px 14px;
+}
+select:not(:disabled):hover {
+  border-color: var(--faint);
+}
+select option {
   background: var(--raised);
-  padding: 6px 12px;
+  color: var(--text);
 }
 .discovery {
   flex-basis: 100%;

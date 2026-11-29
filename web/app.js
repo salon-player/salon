@@ -13,7 +13,8 @@ const SUGGESTIONS = [
 
 let key = "";
 // What the panel remembers between runs: queue, history, recent searches.
-const lib = { queue: [], history: [], searches: [], repeat: false };
+const lib = { queue: [], history: [], searches: [], repeat: false, theme: "auto" };
+const THEMES = { auto: ["auto", "automatyczny"], dark: ["moon", "ciemny"], light: ["sun", "jasny"] };
 // A playback session: { kind: "video" | "file", id, backend, local, receiver }.
 let session = null;
 // The track on the transport bar: { item, time, duration, paused, ad, file }.
@@ -121,6 +122,16 @@ function persist() {
     lib.searches = lib.searches.slice(0, 8);
     api("/library", JSON.stringify(lib), { "Content-Type": "application/json" }).catch(() => {});
   }, 400);
+}
+
+function applyTheme() {
+  if (!THEMES[lib.theme]) lib.theme = "auto";
+  if (lib.theme === "auto") delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = lib.theme;
+  const [name, label] = THEMES[lib.theme];
+  $("theme").replaceChildren(icon(name));
+  $("theme").title = "Motyw: " + label;
+  $("theme").setAttribute("aria-label", "Motyw: " + label + ". Zmień motyw");
 }
 
 /* ---------- output devices ---------- */
@@ -785,6 +796,12 @@ for (const button of document.querySelectorAll(".filters button")) {
   });
 }
 $("scan").onclick = scan;
+$("theme").onclick = () => {
+  const order = ["auto", "dark", "light"];
+  lib.theme = order[(order.indexOf(lib.theme) + 1) % order.length];
+  applyTheme();
+  persist();
+};
 $("devices").onchange = controls;
 $("mp3").onchange = () => playFile($("mp3").files[0]);
 $("playpause").onclick = togglePause;
@@ -849,6 +866,7 @@ window.addEventListener("pagehide", () => {
     }).catch(() => {});
 });
 
+applyTheme();
 renderResults();
 renderQueue();
 showNow();
@@ -862,6 +880,8 @@ fetch("/config")
       for (const name of ["queue", "history", "searches"])
         if (Array.isArray(c.library[name])) lib[name] = c.library[name];
       lib.repeat = !!c.library.repeat;
+      lib.theme = c.library.theme;
+      applyTheme();
       lib.queue = lib.queue.filter((t) => t && /^[\w-]{11}$/.test(t.id)).map((t) => ({ ...t, uid: t.uid || crypto.randomUUID() }));
       renderQueue();
       if (view.kind === "welcome") renderResults();

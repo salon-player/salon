@@ -380,7 +380,9 @@ func runEngine(address, profile string) (*exec.Cmd, error) {
 	if runtime.GOOS == "windows" {
 		name = "chrome.exe"
 	}
-	args := []string{"--app=" + address, "--user-data-dir=" + profile, "--load-extension=" + filepath.Join(root, "bridge"), "--allowlisted-extension-id=" + bridgeID, "--no-first-run", "--no-default-browser-check", "--autoplay-policy=no-user-gesture-required", "--disable-background-mode", "--window-size=1080,780"}
+	// --test-type hides the engine's warning bar about the allowlist flag,
+	// which tab capture needs to work without a click on the extension.
+	args := []string{"--app=" + address, "--user-data-dir=" + profile, "--load-extension=" + filepath.Join(root, "bridge"), "--allowlisted-extension-id=" + bridgeID, "--test-type", "--no-first-run", "--no-default-browser-check", "--autoplay-policy=no-user-gesture-required", "--disable-background-mode", "--window-size=1080,780"}
 	cmd := exec.Command(filepath.Join(root, "engine", name), args...)
 	return cmd, cmd.Start()
 }
