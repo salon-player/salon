@@ -11,9 +11,12 @@ Gotowe paczki dla Windows x64 i Linuksa x86-64 znajdziesz w [GitHub Releases](ht
 ## Uruchomienie
 
 1. Rozpakuj całą paczkę. W Windows uruchom `Yamaha-Player.exe`, w Linuksie `./Yamaha-Player`. Katalogi `engine` i `bridge` muszą znajdować się obok programu.
-2. Wybierz wyjście dźwięku. Możesz od razu sprawdzić odtwarzacz na **głośnikach laptopa**.
-3. Wklej link YouTube lub wpisz tytuł i kliknij **Odtwórz**. Link prowadzi do filmu, tytuł otwiera wyszukiwanie. Odtwarzaczem sterujesz w tym samym oknie. Przycisk **Zatrzymaj i wróć** prowadzi do wyboru utworu. Jeżeli usługa wyświetli zgodę lub poprosi o uruchomienie filmu, użyj jej przycisków.
-4. W sekcji **Odtwórz plik MP3** możesz wybrać lokalny plik do 64 MiB.
+2. Wybierz wyjście dźwięku w prawym górnym rogu. Możesz od razu sprawdzić odtwarzacz na **głośnikach laptopa**.
+3. Wpisz kompozytora, utwór lub wykonawcę i naciśnij Enter. Klawisz `/` przenosi do pola wyszukiwania. Wyniki możesz zawęzić do **długich form** (ponad 20 minut) albo do **albumów i playlist**. Wklejony link YouTube otwiera od razu film lub playlistę.
+4. Przy każdym wyniku są trzy przyciski: **graj teraz**, **jako następny** i **na koniec kolejki**. Album otworzysz przyciskiem **Otwórz**, a potem zagrasz od początku albo dodasz w całości.
+5. Kolejka po prawej pokazuje przewidywany początek każdego utworu, łączny czas i godzinę zakończenia. **Przegląd kolejki** zawiera najdłuższy utwór, długie formy, powtórzenia i udział kanałów. Kolejność zmienisz przeciąganiem, a kolejkę możesz przetasować lub powtarzać. Kolejka i historia zostają zapamiętane do następnego uruchomienia.
+6. Pasek na dole steruje odtwarzaniem: pauza (także spacją), następny utwór, zatrzymanie i przewijanie. YouTube gra w osobnym, zminimalizowanym oknie odtwarzacza. Przycisk **Pokaż wideo** je otwiera, gdy chcesz zobaczyć obraz albo YouTube poprosi o potwierdzenie.
+7. Przycisk **Plik MP3** odtwarza lokalny plik do 64 MiB.
 
 ## Pierwsze połączenie z Yamahą
 
@@ -27,7 +30,7 @@ Przy przekazywaniu dźwięku do Yamahy program przechwytuje wyłącznie odtwarza
 
 Z katalogu źródeł uruchom `python3 build.py linux`, a następnie `./dist/linux/Yamaha-Player`. Wersję dla Windows zbudujesz również na Linuksie przez `python3 build.py windows`. Budowanie wymaga Go 1.23+ oraz Pythona 3.12+. Skrypt pobiera przypiętą wersję silnika z repozytorium producenta i weryfikuje SHA-256. Wygenerowane katalogi w `dist` zawierają kompletną aplikację.
 
-Kod Go obsługuje sieć, wybudzenie i uruchamianie okna. Katalog `web` zawiera panel lokalny, a `bridge` integrację audio w prywatnym profilu silnika. Pakiet nie wymaga instalowania rozszerzeń przez użytkownika.
+Kod Go obsługuje sieć, wybudzenie, uruchamianie okna i wyszukiwanie w YouTube bez klucza API. Katalog `web` zawiera panel z kolejką, a `bridge` okno odtwarzacza i integrację audio w prywatnym profilu silnika. Testy jednostkowe uruchomisz przez `go test ./...`. Pakiet nie wymaga instalowania rozszerzeń przez użytkownika.
 
 Test integracyjny na Linuksie wykorzystuje sztuczny odbiornik w osobnej przestrzeni sieciowej i lokalną stronę z sygnałem audio. Instrukcję uruchomienia zawiera katalog `test` w źródłach.
 

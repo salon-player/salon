@@ -1,15 +1,17 @@
 {
   "manifest_version": 3,
   "name": "Yamaha \u2022 wyj\u015bcie audio",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA3NwsVVDZYx+8qubp66AtPZCl0PI67xZPOTcVWk9bF5VoSgjVlSU+d+7d8g3UbQYGAvm8uGFisuOeOpRro4m6UdCcQILYJ2ZZcmOCtDiKISJZ+3nQIBj80y29y+MlagVFVeZTlVgdty2cqg3kTTzZhyAtHgfIZ3s7FeRIgJ6q+Z8kznA0+YtM2kaLHlAOVt8n7nMaRcsenezx7FHtVE0tVLv9PcVnSGtpVHGuOyp4X/l6Ep4RVLI4dpCEVMYzBh/gEVlXJhg6x6j3tHfJJu7EuDakvi2m+ta4aE4g+6NeR0TS05qfd6N+q2Yx7h87E92gRR/6gEOjJm1s0Yxd/8zT5wIDAQAB",
   "permissions": [
     "tabCapture",
     "offscreen",
-    "storage"
+    "storage",
+    "cookies"
   ],
   "host_permissions": [
-    "http://127.0.0.1/*"
+    "http://127.0.0.1/*",
+    "https://*.youtube.com/*"
   ],
   "externally_connectable": {
     "matches": [
@@ -25,7 +27,7 @@
         "https://*.youtube.com/*"
       ],
       "js": [
-        "controls.js"
+        "player.js"
       ]
     }
   ]

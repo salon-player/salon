@@ -101,10 +101,16 @@ const listen = async (port, host, handler) => {
   );
   browser = context;
   context.on("serviceworker", (worker) => console.log("worker", worker.url()));
+  // Video A plays a steady tone and never ends; video B is a one-second file that ends.
+  await context.route("https://www.youtube.com/sample.mp3", (route) =>
+    route.fulfill({ contentType: "audio/mpeg", body: fs.readFileSync("sample.mp3") }),
+  );
   await context.route("https://www.youtube.com/watch*", (route) =>
     route.fulfill({
       contentType: "text/html",
-      body: "<title>Yamaha test</title><script>const a=new AudioContext(), o=a.createOscillator();o.connect(a.destination);o.start()</script><p>Utwór testowy</p>",
+      body: route.request().url().includes("BBBBBBBBBBB")
+        ? '<title>Yamaha test B</title><video src="/sample.mp3" autoplay></video>'
+        : "<title>Yamaha test</title><script>const a=new AudioContext(), o=a.createOscillator();o.connect(a.destination);o.start()</script><p>Utwór testowy</p>",
     }),
   );
   const page =
@@ -112,60 +118,73 @@ const listen = async (port, host, handler) => {
     (await context.newPage());
   page.on("pageerror", (e) => console.error(e));
   page.on("console", (m) => console.log("UI", m.type(), m.text()));
-  console.log(
-    "pages",
-    context.pages().map((p) => p.url()),
-  );
-  await page.goto(host, { waitUntil: "domcontentloaded", timeout: 10000 });
+  // The --app window already shows the panel; navigating to the same address
+  // again never commits in this engine, so only open it when it is missing.
+  if (!page.url().startsWith(host))
+    await page.goto(host, { waitUntil: "domcontentloaded", timeout: 10000 });
+  await page.waitForLoadState("domcontentloaded", { timeout: 10000 });
+  const statusIs = (text, timeout = 10000) =>
+    page.waitForFunction(
+      (t) => document.querySelector("#status").textContent.includes(t),
+      text,
+      { timeout },
+    );
   await page.waitForFunction(
     () => document.querySelector("#devices").value.includes("192.168."),
     {},
     { timeout: 10000 },
   );
   console.log("Receiver discovered or restored");
-  await page.locator("summary").click();
+
+  // A finite MP3 file reaches the receiver byte for byte.
   await page.locator("#mp3").setInputFiles("sample.mp3");
-  await page.locator("#playFile").click();
-  await page.waitForFunction(
-    () => document.querySelector("#status").textContent.includes("pobrała"),
-    {},
-    { timeout: 8000 },
-  );
+  await statusIs("pobrała", 8000);
   assert.deepEqual(Buffer.concat(audio[0]), fs.readFileSync("sample.mp3"));
   await page.locator("#stop").click();
   await page.waitForFunction(
     () => document.querySelector("#status").textContent === "Zatrzymano",
   );
   console.log("Finite MP3 matched byte-for-byte");
-  await page
-    .locator("#url")
-    .fill("https://www.youtube.com/watch?v=00000000000");
-  await page.locator("#capture").click();
-  try {
-    await page.waitForURL("https://www.youtube.com/watch*", { timeout: 12000 });
-  } catch (e) {
-    console.log("Panel:", await page.locator("#status").textContent());
-    console.log(
-      "Workers:",
-      context.serviceWorkers().map((w) => w.url()),
-    );
-    throw e;
-  }
+
+  // A pasted link is found and played in the hidden player window.
+  const find = async (link) => {
+    await page.locator("#q").fill(link);
+    await page.locator("#q").press("Enter");
+    await page.locator(".result").first().waitFor({ timeout: 15000 });
+  };
+  await find("https://www.youtube.com/watch?v=AAAAAAAAAAA");
+  const player = context.waitForEvent("page", { timeout: 12000 });
+  await page.locator('.result [data-act="now"]').first().click();
+  const playerPage = await player;
+  await playerPage.waitForURL("https://www.youtube.com/watch?v=AAAAAAAAAAA", { timeout: 12000 });
+  await statusIs("odbiera dźwięk", 12000);
   await page.waitForTimeout(4200);
-  await page.mouse.click(95, (await page.evaluate(() => innerHeight)) - 37);
-  await page.waitForURL(host + "/**", { timeout: 8000 });
   fs.writeFileSync("embedded-received.mp3", Buffer.concat(audio[1]));
   console.log("Captured bytes", fs.statSync("embedded-received.mp3").size);
   assert(fs.statSync("embedded-received.mp3").size > 20000);
+
+  // The queue advances by itself and the session ends with the queue.
+  await find("https://youtu.be/BBBBBBBBBBB");
+  await page.locator('.result [data-act="end"]').first().click();
+  await page.locator("#queue .row").first().waitFor();
+  assert.equal(await page.locator("#queue .row").count(), 1);
+  await page.locator("#skip").click();
+  await playerPage.waitForURL("https://www.youtube.com/watch?v=BBBBBBBBBBB", { timeout: 8000 });
+  await statusIs("Kolejka zakończona", 12000);
+  await page.waitForFunction(() => document.querySelectorAll("#history .row").length === 2);
+  console.log("Queue advanced and finished");
+
+  // Laptop speakers: the player window opens without the receiver and closes on stop.
   await page.locator("#devices").selectOption("local");
-  await page
-    .locator("#url")
-    .fill("https://www.youtube.com/watch?v=00000000000");
-  await page.locator("#capture").click();
-  await page.waitForURL("https://www.youtube.com/watch*", { timeout: 8000 });
-  await page.waitForTimeout(500);
-  await page.mouse.click(80, (await page.evaluate(() => innerHeight)) - 38);
-  await page.waitForURL(host + "/**", { timeout: 8000 });
+  await page.locator("#historyBox summary").click();
+  await page.locator("#history .actions button").nth(1).click();
+  await page.locator("#playpause").click();
+  const localPlayer = await context.waitForEvent("page", { timeout: 12000 });
+  await localPlayer.waitForURL("https://www.youtube.com/watch*", { timeout: 8000 });
+  await statusIs("Na głośnikach laptopa");
+  await page.locator("#stop").click();
+  await localPlayer.waitForEvent("close", { timeout: 8000 });
+  console.log("Local playback started and stopped");
   const info = await context.newPage();
   await info.goto("chrome://extensions-internals");
   const internals = await info.locator("body").innerText();

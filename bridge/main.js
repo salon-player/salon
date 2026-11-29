@@ -1,3 +1,5 @@
+// Plays YouTube in a separate, minimised player window. The panel stays open,
+// keeps the queue and drives the player through this worker.
 const state = async () => (await chrome.storage.session.get("playing")).playing;
 const isPanel = (raw) => {
   try {
@@ -26,6 +28,25 @@ const validSource = (raw) => {
     return false;
   }
 };
+
+// Panels listening for player events. A port closes when the worker sleeps;
+// the panel then connects again.
+const ports = new Set();
+chrome.runtime.onConnectExternal.addListener((port) => {
+  if (!isPanel(port.sender?.url)) return port.disconnect();
+  ports.add(port);
+  port.onDisconnect.addListener(() => ports.delete(port));
+});
+function emit(event) {
+  for (const port of ports) {
+    try {
+      port.postMessage(event);
+    } catch {
+      ports.delete(port);
+    }
+  }
+}
+
 async function backend(s, path) {
   const resp = await fetch(s.origin + path, {
     method: "POST",
@@ -34,7 +55,7 @@ async function backend(s, path) {
   if (!resp.ok) throw Error(await resp.text());
   return resp.status === 204 ? null : resp.json();
 }
-async function finish(s, returnToPanel, message = "Zatrzymano") {
+async function finish(s, message) {
   if (!s || (await state())?.id !== s.id) return;
   await chrome.storage.session.remove("playing");
   try {
@@ -44,11 +65,28 @@ async function finish(s, returnToPanel, message = "Zatrzymano") {
   try {
     if (!s.local) await backend(s, "/stop/" + s.id);
   } catch {}
-  if (returnToPanel)
-    await chrome.tabs
-      .update(s.tab, { url: s.origin + "/#" + encodeURIComponent(message) })
-      .catch(() => {});
+  await chrome.windows.remove(s.window).catch(() => {});
+  if (message) emit({ event: "stopped", id: s.id, message });
 }
+
+// Declines optional YouTube cookies unless a choice was already made, so the
+// hidden player never stops on the consent page.
+async function declineCookies() {
+  const url = "https://www.youtube.com/";
+  try {
+    if (await chrome.cookies.get({ url, name: "SOCS" })) return;
+    await chrome.cookies.set({
+      url,
+      domain: ".youtube.com",
+      name: "SOCS",
+      value: "CAI",
+      secure: true,
+      sameSite: "lax",
+      expirationDate: Date.now() / 1000 + 390 * 86400,
+    });
+  } catch {}
+}
+
 async function start(msg, sender) {
   if (
     !isPanel(sender.url) ||
@@ -57,22 +95,36 @@ async function start(msg, sender) {
     (!msg.local && !/^[0-9a-f]{48}$/.test(msg.id))
   )
     throw Error("Nieprawidłowa sesja odtwarzania.");
+  const origin = new URL(sender.url).origin;
+  if (msg.local) {
+    const config = await fetch(origin + "/config").then((r) => r.json());
+    if (config.key !== msg.key) throw Error("Nieprawidłowy panel.");
+  } else
+    await backend({ origin, key: msg.key }, "/status/" + msg.id);
+  await finish(await state(), null);
+  await declineCookies();
+  // The window opens empty: capture starts before the first note, and the
+  // track loads only once the session is ready.
+  const win = await chrome.windows.create({
+    url: "about:blank",
+    type: "popup",
+    state: "minimized",
+  });
   const s = {
-    tab: sender.tab.id,
-    origin: new URL(sender.url).origin,
+    panel: sender.tab.id,
+    tab: win.tabs[0].id,
+    window: win.id,
+    origin,
     id: msg.local ? crypto.randomUUID() : msg.id,
     local: !!msg.local,
     key: msg.key,
     name: String(msg.name || "Yamaha"),
   };
-  if (s.local) {
-    const config = await fetch(s.origin + "/config").then((r) => r.json());
-    if (config.key !== s.key) throw Error("Nieprawidłowy panel.");
-  } else await backend(s, "/status/" + s.id);
-  const old = await state();
-  if (old) await finish(old, false);
   await chrome.storage.session.set({ playing: s });
-  if (s.local) return { ok: true };
+  if (s.local) {
+    await chrome.tabs.update(s.tab, { url: msg.url });
+    return { ok: true, id: s.id };
+  }
   try {
     await chrome.offscreen.createDocument({
       url: "audio.html",
@@ -89,15 +141,51 @@ async function start(msg, sender) {
     });
     if (!answer?.ok)
       throw Error(answer?.error || "Nie udało się uruchomić dźwięku.");
-    return { ok: true };
+    await chrome.tabs.update(s.tab, { url: msg.url });
+    return { ok: true, id: s.id };
   } catch (e) {
-    await finish(s, false);
+    await finish(s, null);
     throw e;
   }
 }
+
+async function command(msg, sender) {
+  if (msg.action === "start") return start(msg, sender);
+  const s = await state();
+  if (!s || s.panel !== sender.tab?.id || s.id !== msg.session)
+    throw Error("Sesja odtwarzania wygasła.");
+  switch (msg.action) {
+    case "load":
+      if (!validSource(msg.url)) throw Error("Nieprawidłowy adres utworu.");
+      await chrome.tabs.update(s.tab, { url: msg.url });
+      return { ok: true };
+    case "control":
+      if (!["play", "pause", "seek"].includes(msg.cmd))
+        throw Error("Nieznane polecenie.");
+      await chrome.tabs.sendMessage(s.tab, {
+        target: "player",
+        cmd: msg.cmd,
+        value: Number(msg.value),
+      });
+      return { ok: true };
+    case "show":
+      await chrome.windows.update(s.window, {
+        state: "normal",
+        focused: true,
+        width: 960,
+        height: 600,
+      });
+      return { ok: true };
+    case "stop":
+      await finish(s, msg.message || null);
+      return { ok: true };
+  }
+  throw Error("Nieznane polecenie.");
+}
+
 chrome.runtime.onMessageExternal.addListener((msg, sender, reply) => {
   if (!isPanel(sender.url)) return;
-  start(msg, sender).then(reply, (e) => reply({ error: e.message }));
+  command(msg, sender).then(reply, (e) => reply({ error: e.message }));
   return true;
 });
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
@@ -105,38 +193,31 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   (async () => {
     const s = await state();
     if (!s) return null;
-    if (
-      sender.tab?.id === s.tab &&
-      sender.url?.startsWith("https://") &&
-      validSource(sender.url)
-    ) {
-      if (msg.action === "stop") {
-        await finish(s, true);
-        return true;
-      }
-      if (msg.action === "info") {
-        const info = s.local ? {} : await backend(s, "/status/" + s.id);
-        return { name: s.name, ...info };
-      }
+    if (sender.tab?.id === s.tab && validSource(sender.url)) {
+      if (msg.action === "progress")
+        emit({
+          event: "progress",
+          id: s.id,
+          videoId: msg.videoId,
+          time: msg.time,
+          duration: msg.duration,
+          paused: msg.paused,
+          ad: msg.ad,
+        });
+      if (msg.action === "ended")
+        emit({ event: "ended", id: s.id, videoId: msg.videoId });
     }
     if (
       sender.url === chrome.runtime.getURL("audio.html") &&
       msg.action === "error"
     )
-      await finish(s, true, msg.error);
+      await finish(s, msg.error);
     return null;
-  })().then(reply, (e) => reply({ error: e.message }));
+  })().then(reply, () => reply(null));
   return true;
 });
 chrome.tabs.onRemoved.addListener(async (tab) => {
   const s = await state();
-  if (s?.tab === tab) await finish(s, false);
-});
-chrome.tabs.onUpdated.addListener(async (tab, change) => {
-  if (change.status !== "loading") return;
-  const s = await state();
-  if (!s || s.tab !== tab) return;
-  const page = await chrome.tabs.get(tab).catch(() => null);
-  if (page?.url && new URL(page.url).origin === s.origin)
-    await finish(s, false);
+  if (s?.tab === tab) await finish(s, "Zamknięto okno odtwarzacza");
+  else if (s?.panel === tab) await finish(s, null);
 });

@@ -252,7 +252,44 @@ func (a *app) handler() http.Handler {
 	mux.HandleFunc("GET /config", func(w http.ResponseWriter, r *http.Request) {
 		a.mu.Lock()
 		defer a.mu.Unlock()
-		jsonReply(w, map[string]any{"key": a.secret, "receiver": a.saved})
+		library := json.RawMessage("null")
+		if a.conf != "" {
+			if p, e := os.ReadFile(filepath.Join(filepath.Dir(a.conf), "library.json")); e == nil && json.Valid(p) {
+				library = p
+			}
+		}
+		jsonReply(w, map[string]any{"key": a.secret, "receiver": a.saved, "library": library})
+	})
+	// The panel keeps the queue and history; the backend only stores them between runs.
+	mux.HandleFunc("POST /library", func(w http.ResponseWriter, r *http.Request) {
+		p, e := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+		if e != nil || !json.Valid(p) {
+			http.Error(w, "Nieprawidłowa kolejka.", 400)
+			return
+		}
+		if a.conf != "" {
+			if e := os.WriteFile(filepath.Join(filepath.Dir(a.conf), "library.json"), p, 0600); e != nil {
+				http.Error(w, e.Error(), 500)
+				return
+			}
+		}
+		w.WriteHeader(204)
+	})
+	mux.HandleFunc("POST /lookup", func(w http.ResponseWriter, r *http.Request) {
+		c, e := lookup(r.URL.Query().Get("q"), r.URL.Query().Get("filter"))
+		if e != nil {
+			http.Error(w, e.Error(), 502)
+			return
+		}
+		jsonReply(w, c)
+	})
+	mux.HandleFunc("POST /playlist", func(w http.ResponseWriter, r *http.Request) {
+		c, e := playlistYouTube(r.URL.Query().Get("id"))
+		if e != nil {
+			http.Error(w, e.Error(), 502)
+			return
+		}
+		jsonReply(w, c)
 	})
 	mux.HandleFunc("POST /devices", func(w http.ResponseWriter, r *http.Request) { jsonReply(w, discover()) })
 	mux.HandleFunc("POST /start", func(w http.ResponseWriter, r *http.Request) {
