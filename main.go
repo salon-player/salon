@@ -454,18 +454,17 @@ func main() {
 	if p, e := locate(); e != nil {
 		log.Print(e)
 	} else {
-		if root, e := os.UserConfigDir(); e == nil && !p.Portable && !exists(p.Settings) {
-			// Keep the receiver, queue and engine profile of the earlier "Yamaha Player".
-			os.Rename(filepath.Join(root, "Yamaha-LAN-Player"), p.Settings)
-		}
 		if e := p.create(); e != nil {
 			log.Print(e)
 		} else {
 			a.store = &store{places: p}
 			var found bool
 			a.settings, found = loadSettings(p.settingsFile())
-			if !found {
-				a.store.migrate(p.Settings, &a.settings)
+			// Bring over the receiver, queue, history and engine profile of Salon 0.3.
+			if config, e := os.UserConfigDir(); e == nil && !found && !p.Portable {
+				if old := legacy(config); old != "" {
+					a.store.migrate(old, &a.settings)
+				}
 			}
 			useLanguage(a.settings.Language)
 			go a.store.prune()

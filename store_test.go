@@ -27,12 +27,12 @@ func TestLocate(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", "/x/state")
 	t.Setenv("XDG_CACHE_HOME", "/x/cache")
 	p, e = locate()
-	if e != nil || p.Portable || p.Settings != "/x/config/Salon" || p.State != "/x/state/Salon" || p.Cache != "/x/cache/Salon" {
+	if e != nil || p.Portable || p.Settings != "/x/config/salon-player" || p.State != "/x/state/salon-player" || p.Cache != "/x/cache/salon-player" {
 		t.Fatalf("XDG directories: %+v %v", p, e)
 	}
 	t.Setenv("HOME", "/home/someone")
 	t.Setenv("XDG_STATE_HOME", "relative")
-	if p, _ = locate(); p.State != "/home/someone/.local/state/Salon" {
+	if p, _ = locate(); p.State != "/home/someone/.local/state/salon-player" {
 		t.Fatalf("a relative XDG_STATE_HOME must be ignored: %s", p.State)
 	}
 }
@@ -75,9 +75,22 @@ func TestWriteFileReplaces(t *testing.T) {
 
 func TestMigrate(t *testing.T) {
 	root := t.TempDir()
-	old := filepath.Join(root, "config")
-	s := &store{places: places{Settings: old, State: filepath.Join(root, "state"), Cache: filepath.Join(root, "cache")}}
+	config := filepath.Join(root, "config")
+	if legacy(config) != "" {
+		t.Fatal("no old folder must be found in an empty profile")
+	}
+	// Another program's "Salon" folder is not Salon's.
+	os.MkdirAll(filepath.Join(config, "Salon"), 0700)
+	os.WriteFile(filepath.Join(config, "Salon", "other.db"), nil, 0600)
+	if legacy(config) != "" {
+		t.Fatal("a folder without Salon's files must be left alone")
+	}
+	old := filepath.Join(config, "Salon")
+	s := &store{places: places{Settings: filepath.Join(config, folder), State: filepath.Join(root, "state", folder), Cache: filepath.Join(root, "cache", folder)}}
 	os.MkdirAll(filepath.Join(old, "profil", "Default"), 0700)
+	if legacy(config) != old {
+		t.Fatal("the Salon 0.3 folder must be found")
+	}
 	s.create()
 	os.WriteFile(filepath.Join(old, "receiver.json"), []byte(`{"ip":"192.168.1.20","name":"RX-V481","location":"http://192.168.1.20:8080/desc.xml"}`), 0600)
 	os.WriteFile(filepath.Join(old, "library.json"), []byte(`{"queue":[{"id":"AAAAAAAAAAA","title":"A"}],"history":[{"id":"BBBBBBBBBBB","title":"B"}],"searches":["Bach"],"repeat":true,"theme":"light"}`), 0600)
@@ -107,6 +120,14 @@ func TestMigrate(t *testing.T) {
 	}
 	if !isDir(filepath.Join(s.profile(), "Default")) || exists(filepath.Join(old, "profil")) {
 		t.Fatal("the engine profile was not moved")
+	}
+	if !exists(filepath.Join(old, "other.db")) {
+		t.Fatal("files of other programs must stay")
+	}
+	os.Remove(filepath.Join(old, "other.db"))
+	s.migrate(old, &settings)
+	if exists(old) {
+		t.Fatal("the emptied old folder must be removed")
 	}
 }
 

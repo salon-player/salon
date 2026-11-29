@@ -30,13 +30,13 @@ Salon nie zmienia ustawień systemu. Swoje dane trzyma w trzech miejscach, widoc
 
 | | Windows | Linux |
 | --- | --- | --- |
-| Ustawienia i zapamiętany amplituner (`settings.json`) | `%APPDATA%\Salon` | `~/.config/Salon` |
-| Kolejka i przerwany utwór (`state.json`), historia (`history.json`), profil silnika | `%LOCALAPPDATA%\Salon` | `~/.local/state/Salon` |
-| Zapisane wyniki wyszukiwania i pamięć podręczna silnika, do usunięcia bez szkody | `%LOCALAPPDATA%\Salon\Cache` | `~/.cache/Salon` |
+| Ustawienia i zapamiętany amplituner (`settings.json`) | `%APPDATA%\salon-player` | `~/.config/salon-player` |
+| Kolejka i przerwany utwór (`state.json`), historia (`history.json`), profil silnika | `%LOCALAPPDATA%\salon-player` | `~/.local/state/salon-player` |
+| Zapisane wyniki wyszukiwania i pamięć podręczna silnika, do usunięcia bez szkody | `%LOCALAPPDATA%\salon-player\Cache` | `~/.cache/salon-player` |
 
-W Linuksie obowiązują zmienne `XDG_CONFIG_HOME`, `XDG_STATE_HOME` i `XDG_CACHE_HOME`. Dla **wersji przenośnej**, np. na pendrivie, utwórz katalog `data` obok programu: Salon zapisze wtedy wszystko tam, a nic w profilu użytkownika. Zmienna `SALON_HOME` wskazuje taki katalog wprost. Pliki Salonu 0.3 i wcześniejszego „Odtwarzacza Yamaha” zostają przeniesione automatycznie przy pierwszym uruchomieniu.
+W Linuksie obowiązują zmienne `XDG_CONFIG_HOME`, `XDG_STATE_HOME` i `XDG_CACHE_HOME`. Dla **wersji przenośnej**, np. na pendrivie, utwórz katalog `data` obok programu: Salon zapisze wtedy wszystko tam, a nic w profilu użytkownika. Zmienna `SALON_HOME` wskazuje taki katalog wprost. Pliki Salonu 0.3 (katalog `Salon`) i wcześniejszego „Odtwarzacza Yamaha” zostają przeniesione automatycznie przy pierwszym uruchomieniu.
 
-Aby odinstalować Salon, usuń rozpakowany katalog oraz trzy katalogi `Salon` wymienione powyżej.
+Aby odinstalować Salon, usuń rozpakowany katalog oraz trzy katalogi `salon-player` wymienione powyżej.
 
 ## Pierwsze połączenie z Yamahą
 

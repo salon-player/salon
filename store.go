@@ -15,6 +15,10 @@ import (
 	"time"
 )
 
+// folder is the name of Salon's folders. "Salon" alone is a common word that
+// another program could use as well; this one matches the project's address.
+const folder = "salon-player"
+
 // Where Salon keeps its files.
 //
 //	Settings: settings.json, the choices made in the settings dialog and the saved receiver.
@@ -54,12 +58,12 @@ func locate() (places, error) {
 	if e != nil {
 		return places{}, e
 	}
-	p := places{Settings: filepath.Join(config, "Salon"), Cache: filepath.Join(cache, "Salon")}
+	p := places{Settings: filepath.Join(config, folder), Cache: filepath.Join(cache, folder)}
 	switch runtime.GOOS {
 	case "windows":
 		// UserCacheDir is %LOCALAPPDATA%.
-		p.State = filepath.Join(cache, "Salon")
-		p.Cache = filepath.Join(cache, "Salon", "Cache")
+		p.State = filepath.Join(cache, folder)
+		p.Cache = filepath.Join(cache, folder, "Cache")
 	case "darwin":
 		p.State = p.Settings
 	default:
@@ -71,7 +75,7 @@ func locate() (places, error) {
 			}
 			state = filepath.Join(user, ".local", "state")
 		}
-		p.State = filepath.Join(state, "Salon")
+		p.State = filepath.Join(state, folder)
 	}
 	return p, nil
 }
@@ -192,8 +196,23 @@ func (s *store) saveSettings(v Settings) error {
 	return s.save(s.settingsFile(), p)
 }
 
-// migrate moves the files of Salon 0.3 and earlier, which kept everything in
-// the settings folder: receiver.json, library.json and the engine profile "profil".
+// Salon 0.3 kept everything in one settings folder named "Salon", and the
+// earlier "Yamaha Player" in "Yamaha-LAN-Player": receiver.json, library.json
+// and the engine profile "profil". legacy returns the first such folder.
+func legacy(config string) string {
+	for _, name := range []string{"Salon", "Yamaha-LAN-Player"} {
+		dir := filepath.Join(config, name)
+		for _, file := range []string{"receiver.json", "library.json", "profil"} {
+			if exists(filepath.Join(dir, file)) {
+				return dir
+			}
+		}
+	}
+	return ""
+}
+
+// migrate moves those files to their new places. Only Salon's own files are
+// touched, and the old folder is removed only when nothing else is left in it.
 func (s *store) migrate(old string, settings *Settings) {
 	if p, e := os.ReadFile(filepath.Join(old, "receiver.json")); e == nil {
 		var r Receiver
@@ -230,6 +249,7 @@ func (s *store) migrate(old string, settings *Settings) {
 			log.Print(e)
 		}
 	}
+	os.Remove(old)
 }
 
 // Search results and albums are kept for a while, so going back, opening the

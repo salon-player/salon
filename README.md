@@ -33,13 +33,13 @@ Salon changes no system settings. It keeps its data in three places, shown at th
 
 | | Windows | Linux |
 | --- | --- | --- |
-| Settings and the saved receiver (`settings.json`) | `%APPDATA%\Salon` | `~/.config/Salon` |
-| Queue and interrupted piece (`state.json`), history (`history.json`), engine profile | `%LOCALAPPDATA%\Salon` | `~/.local/state/Salon` |
-| Saved search results and the engine cache, safe to delete | `%LOCALAPPDATA%\Salon\Cache` | `~/.cache/Salon` |
+| Settings and the saved receiver (`settings.json`) | `%APPDATA%\salon-player` | `~/.config/salon-player` |
+| Queue and interrupted piece (`state.json`), history (`history.json`), engine profile | `%LOCALAPPDATA%\salon-player` | `~/.local/state/salon-player` |
+| Saved search results and the engine cache, safe to delete | `%LOCALAPPDATA%\salon-player\Cache` | `~/.cache/salon-player` |
 
-On Linux the `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME` variables are respected. For a **portable copy**, for example on a USB stick, create a folder named `data` next to the program: Salon then keeps everything there and nothing in the user profile. `SALON_HOME` points to such a folder explicitly. Files of Salon 0.3 are moved to the new places on the first start.
+On Linux the `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME` variables are respected. For a **portable copy**, for example on a USB stick, create a folder named `data` next to the program: Salon then keeps everything there and nothing in the user profile. `SALON_HOME` points to such a folder explicitly. Files of Salon 0.3 (the `Salon` settings folder) are moved to the new places on the first start.
 
-To uninstall Salon, delete the unpacked folder and the three `Salon` folders above.
+To uninstall Salon, delete the unpacked folder and the three `salon-player` folders above.
 
 ## First connection to a Yamaha receiver
 
