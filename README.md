@@ -12,11 +12,14 @@ Salon runs on Windows x64 and Linux x86-64. It opens a single window built on it
 
 - **Search** by composer, work or performer, with filters for **long forms** (over 20 minutes) and **albums and playlists**. A pasted YouTube link opens the video or playlist directly.
 - **Queue** with three actions on every result: play now, play next, add to the end. Albums can be played from the start or added whole.
-- **Queue overview**: predicted start time of every piece, total length, end time, the longest piece, long forms, repeated pieces and the share of each channel. Reorder by dragging, shuffle or repeat. The queue and history are kept between runs.
+- **Queue overview**: predicted start time of every piece, total length, end time, the longest piece, long forms, repeated pieces and the share of each channel. Reorder by dragging, shuffle or repeat.
+- **Listening history** grouped by day, with the time each piece was played and how many times. Every entry can be played again, played next or added to the queue.
+- **Picks up where you left off**: the queue, recent searches, the chosen output and search filter come back on the next start. A piece interrupted by closing Salon returns to the top of the queue and continues from where it stopped.
+- **Settings** (the gear in the top right corner): language, theme, restoring the queue, resuming, keeping history, forgetting the saved receiver, clearing history, recent searches and saved search results.
 - **Playback bar** with pause (also the space bar), next, stop and seek. YouTube plays in a separate minimised player window; **Show video** brings it up.
 - **Output**: laptop speakers or a Yamaha receiver over DLNA. The receiver is woken up automatically, and the music reaches it as one continuous MP3 stream (44.1 kHz, 192 kb/s) across tracks.
 - **MP3 file** playback for local files up to 64 MiB.
-- Dark, light or automatic theme, in English or Polish. The language follows the system; `SALON_LANG=en` or `SALON_LANG=pl` overrides it.
+- Dark, light or automatic theme, in English or Polish. The language follows the system unless chosen in the settings; `SALON_LANG=en` or `SALON_LANG=pl` overrides both.
 
 ## Download
 
@@ -26,7 +29,17 @@ Packages for Windows x64 and Linux x86-64 are in [GitHub Releases](https://githu
 2. Pick the audio output in the top right corner. You can try the player straight away on the **laptop speakers**.
 3. Type a composer, work or performer and press Enter. The `/` key jumps to the search field.
 
-Salon is portable and changes no system settings. To uninstall it, delete the unpacked folder and the settings folder `Salon` in your user configuration directory (`%APPDATA%\Salon` on Windows, `~/.config/Salon` on Linux).
+Salon changes no system settings. It keeps its data in three places, shown at the bottom of the settings dialog:
+
+| | Windows | Linux |
+| --- | --- | --- |
+| Settings and the saved receiver (`settings.json`) | `%APPDATA%\Salon` | `~/.config/Salon` |
+| Queue and interrupted piece (`state.json`), history (`history.json`), engine profile | `%LOCALAPPDATA%\Salon` | `~/.local/state/Salon` |
+| Saved search results and the engine cache, safe to delete | `%LOCALAPPDATA%\Salon\Cache` | `~/.cache/Salon` |
+
+On Linux the `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME` variables are respected. For a **portable copy**, for example on a USB stick, create a folder named `data` next to the program: Salon then keeps everything there and nothing in the user profile. `SALON_HOME` points to such a folder explicitly. Files of Salon 0.3 are moved to the new places on the first start.
+
+To uninstall Salon, delete the unpacked folder and the three `Salon` folders above.
 
 ## First connection to a Yamaha receiver
 
@@ -62,7 +75,7 @@ Salon has no telemetry, no accounts and no server of its own. It connects to oth
 - **YouTube** (`youtube.com`, `ytimg.com`): searching, opening playlists, showing thumbnails and playing the pieces you choose.
 - **Your home network**: searching for receivers (SSDP), waking the chosen receiver and streaming audio to it. Salon searches the network by itself only on the first start, when no receiver has been saved yet.
 
-The receiver address, the queue, the history, recent searches and the theme are stored only on your computer, in the settings folder named above. The bundled Helium engine and its uBlock Origin component may download filter list updates on their own; see [Helium](https://github.com/imputnet/helium) for its privacy practices.
+The receiver address, the settings, the queue, the listening history, recent searches and saved search results are stored only on your computer, in the folders listed under [Download](#download). History can be turned off and cleared in the settings. The bundled Helium engine and its uBlock Origin component may download filter list updates on their own; see [Helium](https://github.com/imputnet/helium) for its privacy practices.
 
 ## Components and licences
 

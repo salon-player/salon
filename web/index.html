@@ -27,6 +27,8 @@
         <symbol id="i-auto" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" /><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none" /></symbol>
         <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z" /></symbol>
         <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" /><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" /></symbol>
+        <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" /><path d="M12 7.5V12l3 2" /></symbol>
+        <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.8" /><path d="M12 3.5v2.2M12 18.3v2.2M20.5 12h-2.2M5.7 12H3.5M18 6l-1.6 1.6M7.6 16.4 6 18M18 18l-1.6-1.6M7.6 7.6 6 6" /></symbol>
         <symbol id="i-file" viewBox="0 0 24 24"><path d="M9 18V6l10-2v12" /><circle cx="6.5" cy="18" r="2.5" /><circle cx="16.5" cy="16" r="2.5" /></symbol>
       </defs>
     </svg>
@@ -44,6 +46,7 @@
         </select>
         <button id="scan" class="quiet" data-t="scanNetwork">Search network</button>
         <button id="theme" class="icon"><svg><use href="#i-auto" /></svg></button>
+        <button id="openPrefs" class="icon" data-t-title="settings" data-t-aria="settings" aria-haspopup="dialog"><svg><use href="#i-gear" /></svg></button>
       </div>
       <p id="discovery" class="discovery" role="status"></p>
     </header>
@@ -88,6 +91,7 @@
         <details id="historyBox" class="history">
           <summary data-t="recent">Recently played</summary>
           <ol id="history" class="queue compact"></ol>
+          <button id="allHistory" class="quiet small history-all"></button>
         </details>
       </aside>
     </main>
@@ -122,6 +126,70 @@
         </label>
       </div>
     </footer>
+    <dialog id="prefs" class="prefs" aria-labelledby="prefs-title">
+      <form method="dialog">
+        <header class="prefs-head">
+          <h2 id="prefs-title" data-t="settings">Settings</h2>
+          <button class="icon" value="close" data-t-title="close" data-t-aria="close"><svg><use href="#i-close" /></svg></button>
+        </header>
+        <p id="prefNote" class="pref-note" role="status"></p>
+        <section>
+          <h3 data-t="appearance">Appearance and language</h3>
+          <label class="pref-field"><span data-t="language">Language</span>
+            <select id="prefLanguage">
+              <option value="auto" data-t="langAuto">Same as the system</option>
+              <option value="pl" lang="pl">Polski</option>
+              <option value="en" lang="en">English</option>
+            </select>
+          </label>
+          <label class="pref-field"><span data-t="theme">Theme</span>
+            <select id="prefTheme">
+              <option value="auto" data-t="optAuto">Automatic</option>
+              <option value="dark" data-t="optDark">Dark</option>
+              <option value="light" data-t="optLight">Light</option>
+            </select>
+          </label>
+        </section>
+        <section>
+          <h3 data-t="playbackSection">Playback</h3>
+          <label class="pref-check"><input type="checkbox" id="prefRestore" />
+            <span><b data-t="restoreQueue">Restore the queue at start</b><small data-t="restoreQueueHint"></small></span></label>
+          <label class="pref-check"><input type="checkbox" id="prefResume" />
+            <span><b data-t="resume">Resume an interrupted piece</b><small data-t="resumeHint"></small></span></label>
+          <div class="pref-row">
+            <span><b data-t="savedReceiver">Saved receiver</b><small id="prefReceiver"></small></span>
+            <button type="button" id="forgetReceiver" class="quiet small" data-t="forget">Forget</button>
+          </div>
+        </section>
+        <section>
+          <h3 data-t="historySection">History</h3>
+          <label class="pref-check"><input type="checkbox" id="prefHistory" />
+            <span><b data-t="keepHistory">Keep listening history</b><small data-t="keepHistoryHint"></small></span></label>
+          <div class="pref-row">
+            <span><b data-t="historyTitle">Listening history</b><small id="prefHistoryInfo"></small></span>
+            <button type="button" id="clearHistory" class="quiet small" data-t="clearHistory">Clear history</button>
+          </div>
+          <div class="pref-row">
+            <span><b data-t="recentSearches">Recent searches</b><small id="prefSearches"></small></span>
+            <button type="button" id="clearSearches" class="quiet small" data-t="clear">Clear</button>
+          </div>
+        </section>
+        <section>
+          <h3 data-t="storage">Storage</h3>
+          <p class="pref-hint" data-t="storageHint"></p>
+          <div class="pref-row">
+            <span><b data-t="cache">Saved search results</b><small id="prefCache"></small></span>
+            <button type="button" id="clearCache" class="quiet small" data-t="clear">Clear</button>
+          </div>
+          <dl class="paths">
+            <dt data-t="pathSettings">Settings</dt><dd id="path-settings"></dd>
+            <dt data-t="pathState">Queue, history and engine</dt><dd id="path-state"></dd>
+            <dt data-t="pathCache">Cache</dt><dd id="path-cache"></dd>
+          </dl>
+          <p id="portableNote" class="pref-hint" data-t="portableNote" hidden></p>
+        </section>
+      </form>
+    </dialog>
     <script src="lang.js"></script>
     <script src="i18n.js"></script>
     <script>translatePage();</script>

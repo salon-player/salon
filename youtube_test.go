@@ -110,13 +110,13 @@ func TestPanelRequiresKeyAndOrigin(t *testing.T) {
 		h.ServeHTTP(w, r)
 		return w.Code
 	}
-	if code := request("POST", "/library", nil); code != http.StatusForbidden {
+	if code := request("POST", "/state", nil); code != http.StatusForbidden {
 		t.Fatalf("no key: %d", code)
 	}
-	if code := request("POST", "/library", map[string]string{"X-Player-Key": "s3cret", "Origin": "http://evil.example"}); code != http.StatusForbidden {
+	if code := request("POST", "/state", map[string]string{"X-Player-Key": "s3cret", "Origin": "http://evil.example"}); code != http.StatusForbidden {
 		t.Fatalf("foreign origin: %d", code)
 	}
-	if code := request("POST", "/library", map[string]string{"X-Player-Key": "s3cret", "Origin": a.origin}); code != http.StatusNoContent {
+	if code := request("POST", "/state", map[string]string{"X-Player-Key": "s3cret", "Origin": a.origin}); code != http.StatusNoContent {
 		t.Fatalf("panel request: %d", code)
 	}
 	r := httptest.NewRequest("GET", "/", nil)

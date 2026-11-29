@@ -136,11 +136,12 @@ func (s *session) close() {
 }
 
 type app struct {
-	mu                   sync.Mutex
-	active               *session
-	saved                Receiver
-	conf, origin, secret string
-	playMu               sync.Mutex
+	mu             sync.Mutex
+	active         *session
+	settings       Settings
+	store          *store
+	origin, secret string
+	playMu         sync.Mutex
 }
 
 func (a *app) stop() error {
@@ -223,10 +224,9 @@ func (a *app) start(r Receiver, file []byte) (string, error) {
 	})}
 	go s.media.Serve(l)
 	a.active = s
-	a.saved = r
-	if a.conf != "" {
-		p, _ := json.Marshal(r)
-		if e := os.WriteFile(a.conf, p, 0600); e != nil {
+	if a.settings.Receiver == nil || *a.settings.Receiver != r {
+		a.settings.Receiver = &r
+		if e := a.store.saveSettings(a.settings); e != nil {
 			log.Print(e)
 		}
 	}
@@ -253,36 +253,88 @@ func (a *app) handler() http.Handler {
 	// Loaded before the panel script, so the first paint is already in the right language.
 	mux.HandleFunc("GET /lang.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-		fmt.Fprintf(w, "const LANG = %q;\n", lang)
+		fmt.Fprintf(w, "const LANG = %q;\n", lang())
 	})
 	mux.HandleFunc("GET /config", func(w http.ResponseWriter, r *http.Request) {
 		a.mu.Lock()
-		defer a.mu.Unlock()
-		library := json.RawMessage("null")
-		if a.conf != "" {
-			if p, e := os.ReadFile(filepath.Join(filepath.Dir(a.conf), "library.json")); e == nil && json.Valid(p) {
-				library = p
-			}
+		reply := map[string]any{"key": a.secret, "settings": a.settings, "state": nil, "history": nil, "places": nil, "cache": a.store.cacheSize()}
+		a.mu.Unlock()
+		if a.store != nil {
+			reply["state"] = readJSON(a.store.stateFile())
+			reply["history"] = readJSON(a.store.historyFile())
+			reply["places"] = a.store.places
 		}
-		jsonReply(w, map[string]any{"key": a.secret, "receiver": a.saved, "library": library})
+		jsonReply(w, reply)
 	})
-	// The panel keeps the queue and history; the backend only stores them between runs.
-	mux.HandleFunc("POST /library", func(w http.ResponseWriter, r *http.Request) {
-		p, e := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
-		if e != nil || !json.Valid(p) {
-			http.Error(w, tr("Nieprawidłowa kolejka.", "Invalid queue."), 400)
+	mux.HandleFunc("POST /settings", func(w http.ResponseWriter, r *http.Request) {
+		next := defaultSettings()
+		if e := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&next); e != nil {
+			http.Error(w, tr("Nieprawidłowe ustawienia.", "Invalid settings."), 400)
 			return
 		}
-		if a.conf != "" {
-			if e := os.WriteFile(filepath.Join(filepath.Dir(a.conf), "library.json"), p, 0600); e != nil {
-				http.Error(w, e.Error(), 500)
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		// The receiver is saved when playback starts and removed with /forget.
+		next.Receiver = a.settings.Receiver
+		next.clean()
+		if e := a.store.saveSettings(next); e != nil {
+			http.Error(w, e.Error(), 500)
+			return
+		}
+		a.settings = next
+		useLanguage(next.Language)
+		jsonReply(w, map[string]any{"settings": next, "lang": lang()})
+	})
+	// The panel keeps the queue and history; the backend stores them between runs.
+	for name, limit := range map[string]int64{"state": 1 << 20, "history": 4 << 20} {
+		mux.HandleFunc("POST /"+name, func(w http.ResponseWriter, r *http.Request) {
+			p, e := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
+			if e != nil || !json.Valid(p) {
+				http.Error(w, tr("Nieprawidłowe dane.", "Invalid data."), 400)
 				return
 			}
+			if a.store != nil {
+				path := a.store.stateFile()
+				if name == "history" {
+					path = a.store.historyFile()
+				}
+				if e := a.store.save(path, p); e != nil {
+					http.Error(w, e.Error(), 500)
+					return
+				}
+			}
+			w.WriteHeader(204)
+		})
+	}
+	mux.HandleFunc("POST /forget", func(w http.ResponseWriter, r *http.Request) {
+		var e error
+		switch r.URL.Query().Get("what") {
+		case "history":
+			if a.store != nil {
+				if e = os.Remove(a.store.historyFile()); errors.Is(e, fs.ErrNotExist) {
+					e = nil
+				}
+			}
+		case "cache":
+			e = a.store.clearCache()
+		case "receiver":
+			a.mu.Lock()
+			a.settings.Receiver = nil
+			e = a.store.saveSettings(a.settings)
+			a.mu.Unlock()
+		default:
+			http.Error(w, tr("Nieznane polecenie.", "Unknown command."), 400)
+			return
 		}
-		w.WriteHeader(204)
+		if e != nil {
+			http.Error(w, e.Error(), 500)
+			return
+		}
+		jsonReply(w, map[string]any{"cache": a.store.cacheSize()})
 	})
 	mux.HandleFunc("POST /lookup", func(w http.ResponseWriter, r *http.Request) {
-		c, e := lookup(r.URL.Query().Get("q"), r.URL.Query().Get("filter"))
+		query, filter := r.URL.Query().Get("q"), r.URL.Query().Get("filter")
+		c, e := a.store.cached("lookup", query+"\x00"+filter, searchLife, func() (Collection, error) { return lookup(query, filter) })
 		if e != nil {
 			http.Error(w, e.Error(), 502)
 			return
@@ -290,7 +342,8 @@ func (a *app) handler() http.Handler {
 		jsonReply(w, c)
 	})
 	mux.HandleFunc("POST /playlist", func(w http.ResponseWriter, r *http.Request) {
-		c, e := playlistYouTube(r.URL.Query().Get("id"))
+		id := r.URL.Query().Get("id")
+		c, e := a.store.cached("playlist", id, playlistLife, func() (Collection, error) { return playlistYouTube(id) })
 		if e != nil {
 			http.Error(w, e.Error(), 502)
 			return
@@ -376,7 +429,7 @@ func (a *app) handler() http.Handler {
 		mux.ServeHTTP(w, r)
 	})
 }
-func runEngine(address, profile string) (*exec.Cmd, error) {
+func runEngine(address string, p places) (*exec.Cmd, error) {
 	exe, e := os.Executable()
 	if e != nil {
 		return nil, e
@@ -388,7 +441,7 @@ func runEngine(address, profile string) (*exec.Cmd, error) {
 	}
 	// --test-type hides the engine's warning bar about the allowlist flag,
 	// which tab capture needs to work without a click on the extension.
-	args := []string{"--app=" + address, "--user-data-dir=" + profile, "--load-extension=" + filepath.Join(root, "bridge"), "--allowlisted-extension-id=" + bridgeID, "--test-type", "--lang=" + tr("pl", "en-US"), "--no-first-run", "--no-default-browser-check", "--autoplay-policy=no-user-gesture-required", "--disable-background-mode", "--window-size=1080,780"}
+	args := []string{"--app=" + address, "--user-data-dir=" + p.profile(), "--disk-cache-dir=" + p.engineCache(), "--load-extension=" + filepath.Join(root, "bridge"), "--allowlisted-extension-id=" + bridgeID, "--test-type", "--lang=" + tr("pl", "en-US"), "--no-first-run", "--no-default-browser-check", "--autoplay-policy=no-user-gesture-required", "--disable-background-mode", "--window-size=1080,780"}
 	cmd := exec.Command(filepath.Join(root, "engine", name), args...)
 	return cmd, cmd.Start()
 }
@@ -397,17 +450,25 @@ func main() {
 	if e != nil {
 		log.Fatal(e)
 	}
-	a := &app{origin: "http://" + l.Addr().String(), secret: token()}
-	if root, e := os.UserConfigDir(); e == nil {
-		dir := filepath.Join(root, "Salon")
-		// Keep the receiver, queue and engine profile of the earlier "Yamaha Player".
-		if _, e := os.Stat(dir); errors.Is(e, fs.ErrNotExist) {
-			os.Rename(filepath.Join(root, "Yamaha-LAN-Player"), dir)
+	a := &app{origin: "http://" + l.Addr().String(), secret: token(), settings: defaultSettings()}
+	if p, e := locate(); e != nil {
+		log.Print(e)
+	} else {
+		if root, e := os.UserConfigDir(); e == nil && !p.Portable && !exists(p.Settings) {
+			// Keep the receiver, queue and engine profile of the earlier "Yamaha Player".
+			os.Rename(filepath.Join(root, "Yamaha-LAN-Player"), p.Settings)
 		}
-		if os.MkdirAll(dir, 0700) == nil {
-			a.conf = filepath.Join(dir, "receiver.json")
-			p, _ := os.ReadFile(a.conf)
-			json.Unmarshal(p, &a.saved)
+		if e := p.create(); e != nil {
+			log.Print(e)
+		} else {
+			a.store = &store{places: p}
+			var found bool
+			a.settings, found = loadSettings(p.settingsFile())
+			if !found {
+				a.store.migrate(p.Settings, &a.settings)
+			}
+			useLanguage(a.settings.Language)
+			go a.store.prune()
 		}
 	}
 	fmt.Println("Salon •", a.origin)
@@ -419,10 +480,10 @@ func main() {
 	}()
 	done := make(chan struct{})
 	if !strings.EqualFold(os.Getenv("SALON_NO_BROWSER"), "1") {
-		if a.conf == "" {
+		if a.store == nil {
 			log.Fatal(tr("Brak dostępu do katalogu profilu.", "Cannot access the profile folder."))
 		}
-		engine, e := runEngine(a.origin, filepath.Join(filepath.Dir(a.conf), "profil"))
+		engine, e := runEngine(a.origin, a.store.places)
 		if e != nil {
 			log.Fatal(e)
 		}

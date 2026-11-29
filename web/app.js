@@ -3,15 +3,21 @@ const $ = (id) => document.getElementById(id);
 const SUGGESTIONS = SUGGESTION_LIST[lang];
 
 let key = "";
-// What the panel remembers between runs: queue, history, recent searches.
-const lib = { queue: [], history: [], searches: [], repeat: false, theme: "auto" };
+// Kept between runs by the backend (see store.go):
+// settings are the user's choices, state is what to restore on the next start,
+// history is what was played, newest first.
+let settings = { language: "auto", theme: "auto", restoreQueue: true, resume: true, keepHistory: true, receiver: null };
+const state = { queue: [], searches: [], repeat: false, filter: "", output: "", now: null };
+let history = [];
+let places = null;
+let cacheBytes = 0;
+const HISTORY_LIMIT = 500;
 const THEMES = { auto: ["auto", "themeAuto"], dark: ["moon", "themeDark"], light: ["sun", "themeLight"] };
 // A playback session: { kind: "video" | "file", id, backend, local, receiver }.
 let session = null;
 // The track on the transport bar: { item, time, duration, paused, ad, file }.
 let now = null;
 let busy = false;
-let filter = "";
 let view = { kind: "welcome" };
 let lastProgress = 0;
 
@@ -61,7 +67,8 @@ function short(seconds) {
 const hourFormat = new Intl.DateTimeFormat(lang === "pl" ? "pl-PL" : undefined, { hour: "numeric", minute: "2-digit" });
 const at = (ms) => hourFormat.format(new Date(ms));
 const thumbURL = (id) => `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
-const watchURL = (id) => `https://www.youtube.com/watch?v=${id}`;
+const watchURL = (id, start) => `https://www.youtube.com/watch?v=${id}` + (start ? `&t=${start}s` : "");
+const validTrack = (t) => t && typeof t === "object" && /^[\w-]{11}$/.test(t.id) && typeof t.title === "string";
 function thumb(id, extra = "") {
   return h("img", {
     class: "thumb " + extra,
@@ -100,21 +107,39 @@ async function bridge(message) {
   return response;
 }
 
-let saveTimer = 0;
-function persist() {
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    lib.history = lib.history.slice(0, 40);
-    lib.searches = lib.searches.slice(0, 8);
-    api("/library", JSON.stringify(lib), { "Content-Type": "application/json" }).catch(() => {});
-  }, 400);
+const JSON_TYPE = { "Content-Type": "application/json" };
+const saveTimers = {};
+function save(path, data) {
+  clearTimeout(saveTimers[path]);
+  saveTimers[path] = setTimeout(() => api(path, JSON.stringify(data()), JSON_TYPE).catch(() => {}), 400);
 }
+function snapshot() {
+  state.searches = state.searches.slice(0, 8);
+  return state;
+}
+const persist = () => save("/state", snapshot);
+const persistHistory = () => save("/history", () => history);
+async function saveSettings() {
+  const answer = await api("/settings", JSON.stringify(settings), JSON_TYPE);
+  settings = answer.settings;
+  return answer;
+}
+// The piece on the transport bar, with its position, so it can resume after a restart.
+let positionSaved = 0;
+function rememberNow() {
+  const item = now?.item;
+  state.now = item && !now.file ? { ...plain(item), at: Math.floor(now.time || 0) } : null;
+  positionSaved = Date.now();
+  persist();
+}
+const plain = (item) => ({ id: item.id, title: item.title, channel: item.channel || "", seconds: item.seconds || 0 });
 
 function applyTheme() {
-  if (!THEMES[lib.theme]) lib.theme = "auto";
-  if (lib.theme === "auto") delete document.documentElement.dataset.theme;
-  else document.documentElement.dataset.theme = lib.theme;
-  const [name, label] = THEMES[lib.theme];
+  if (!THEMES[settings.theme]) settings.theme = "auto";
+  $("prefTheme").value = settings.theme;
+  if (settings.theme === "auto") delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = settings.theme;
+  const [name, label] = THEMES[settings.theme];
   $("theme").replaceChildren(icon(name));
   $("theme").title = `${t("theme")}: ${t(label)}`;
   $("theme").setAttribute("aria-label", `${t("theme")}: ${t(label)}. ${t("changeTheme")}`);
@@ -133,8 +158,9 @@ function addDevice(device) {
   select.add(opt);
   return opt;
 }
+let scanning = false;
 async function scan() {
-  busy = true;
+  busy = scanning = true;
   controls();
   $("discovery").textContent = t("scanning");
   try {
@@ -147,7 +173,7 @@ async function scan() {
   } catch (e) {
     $("discovery").textContent = e.message;
   } finally {
-    busy = false;
+    busy = scanning = false;
     controls();
   }
 }
@@ -164,10 +190,10 @@ async function search(query = $("q").value) {
   view = { kind: "loading", query };
   renderResults();
   try {
-    const found = await api("/lookup?" + new URLSearchParams({ q: query, filter }));
+    const found = await api("/lookup?" + new URLSearchParams({ q: query, filter: state.filter }));
     if (view.query !== query) return;
     if (!/^https?:|youtu/i.test(query)) {
-      lib.searches = [query, ...lib.searches.filter((s) => s.toLowerCase() !== query.toLowerCase())];
+      state.searches = [query, ...state.searches.filter((s) => s.toLowerCase() !== query.toLowerCase())];
       persist();
     }
     view =
@@ -204,11 +230,11 @@ async function addPlaylist(item, where) {
 }
 
 function inQueue(id) {
-  return lib.queue.some((t) => t.id === id) || now?.item?.id === id;
+  return state.queue.some((t) => t.id === id) || now?.item?.id === id;
 }
-function videoRow(item) {
+function videoRow(item, extra = "") {
   const done = inQueue(item.id);
-  const sub = [item.channel, item.seconds ? clock(item.seconds) : null].filter(Boolean).join(" · ");
+  const sub = [item.channel, item.seconds ? clock(item.seconds) : null, extra].filter(Boolean).join(" · ");
   return h(
     "li",
     { class: "row result", "data-id": item.id },
@@ -254,12 +280,21 @@ function renderResults() {
       h("div", { class: "welcome" },
         h("h3", {}, t("welcome")),
         h("p", {}, t("welcomeText")),
-        lib.searches.length ? h("h4", {}, t("recentSearches")) : null,
-        lib.searches.length ? h("div", { class: "chips" }, lib.searches.map((s) => h("button", { class: "chip", onclick: () => search(s) }, s))) : null,
+        state.searches.length ? h("h4", {}, t("recentSearches")) : null,
+        state.searches.length ? h("div", { class: "chips" }, state.searches.map((s) => h("button", { class: "chip", onclick: () => search(s) }, s))) : null,
         h("h4", {}, t("calmEvening")),
         h("div", { class: "chips" }, SUGGESTIONS.map((s) => h("button", { class: "chip", onclick: () => search(s) }, s))),
+        history.length
+          ? h("p", { class: "welcome-more" },
+              h("button", { class: "quiet small", onclick: openHistory }, icon("clock"), t("historyLink", { n: count(history.length, "track") })),
+            )
+          : null,
       ),
     );
+    return;
+  }
+  if (view.kind === "history") {
+    renderHistory(box);
     return;
   }
   if (view.kind === "loading") {
@@ -288,7 +323,7 @@ function renderResults() {
       ),
     );
   } else {
-    const label = t(view.link ? "fromLink" : filter === "playlists" ? "albums" : filter === "long" ? "longForms" : "tracks");
+    const label = t(view.link ? "fromLink" : state.filter === "playlists" ? "albums" : state.filter === "long" ? "longForms" : "tracks");
     box.append(
       h("div", { class: "results-head" },
         h("h3", {}, view.link ? view.title : t("quote", { text: view.query })),
@@ -307,12 +342,109 @@ function backButton(back) {
   return h("button", { class: "quiet small", onclick: () => { view = back; renderResults(); } }, icon("back"), t("backToResults"));
 }
 
+/* ---------- history ---------- */
+const dayFormat = new Intl.DateTimeFormat(lang === "pl" ? "pl-PL" : "en-GB", { weekday: "long", day: "numeric", month: "long" });
+function dayLabel(ms) {
+  if (!ms) return t("earlier");
+  const day = new Date(ms).setHours(0, 0, 0, 0);
+  const today = new Date().setHours(0, 0, 0, 0);
+  if (day === today) return t("today");
+  if (today - day <= 86400000 * 1.5) return t("yesterday");
+  const text = dayFormat.format(ms);
+  return text[0].toUpperCase() + text.slice(1);
+}
+function openHistory() {
+  const back = view.kind === "results" || view.kind === "playlist" ? view : null;
+  view = { kind: "history", back };
+  renderResults();
+  $("results").scrollTop = 0;
+}
+function renderHistory(box) {
+  if (view.back) box.append(backButton(view.back));
+  const total = history.reduce((sum, item) => sum + (item.plays || 1), 0);
+  box.append(
+    h("div", { class: "results-head" },
+      h("div", { class: "text" },
+        h("h3", {}, t("historyTitle")),
+        h("div", { class: "meta" }, history.length ? t("historyMeta", { n: count(history.length, "track"), plays: total }) : ""),
+      ),
+      history.length
+        ? h("div", { class: "actions" }, confirmButton(t("clearHistory"), clearHistory))
+        : null,
+    ),
+  );
+  if (!settings.keepHistory) box.append(h("p", { class: "note" }, t("historyOff")));
+  if (!history.length) {
+    box.append(h("p", { class: "note" }, t("historyEmpty")));
+    return;
+  }
+  box.append(legend());
+  let group = null;
+  let list = null;
+  for (const item of history) {
+    const label = dayLabel(item.played);
+    if (label !== group) {
+      group = label;
+      list = h("ol", { class: "list" });
+      box.append(h("h4", { class: "day" }, label), list);
+    }
+    const when = [item.played ? t("playedAt", { time: at(item.played) }) : "", item.plays > 1 ? t("plays", { n: item.plays }) : ""].filter(Boolean).join(" · ");
+    list.append(videoRow({ ...item, kind: "video" }, when));
+  }
+}
+// Counts a piece as played when it finishes, is skipped or is stopped.
+function remember(item) {
+  if (!settings.keepHistory || !item?.id) return;
+  const before = history.find((entry) => entry.id === item.id);
+  history = [
+    { ...plain(item), played: Date.now(), plays: (before?.plays || 0) + 1 },
+    ...history.filter((entry) => entry.id !== item.id),
+  ].slice(0, HISTORY_LIMIT);
+  persistHistory();
+}
+async function clearHistory() {
+  try {
+    clearTimeout(saveTimers["/history"]);
+    await api("/forget?what=history");
+    history = [];
+    renderQueue();
+    renderResults();
+    renderPrefs();
+  } catch (e) {
+    status(e.message, "error");
+  }
+}
+// Buttons that delete something ask once more before acting.
+function askTwice(button, action) {
+  let timer = 0;
+  let label = "";
+  const reset = () => {
+    clearTimeout(timer);
+    if (!button.dataset.confirm) return;
+    delete button.dataset.confirm;
+    button.textContent = label;
+  };
+  button.addEventListener("click", () => {
+    if (button.dataset.confirm) {
+      reset();
+      action();
+      return;
+    }
+    label = button.textContent;
+    button.dataset.confirm = "1";
+    button.textContent = t("sure");
+    timer = setTimeout(reset, 3000);
+  });
+  return button;
+}
+const confirmButton = (label, action) => askTwice(h("button", { type: "button", class: "quiet small" }, label), action);
+
 /* ---------- queue ---------- */
 function enqueue(items, where) {
   const tracks = items.filter((i) => i.kind !== "playlist").map(track);
   if (!tracks.length) return;
-  if (where === "next") lib.queue.unshift(...tracks);
-  else lib.queue.push(...tracks);
+  if (where === "next") state.queue.unshift(...tracks);
+  else state.queue.push(...tracks);
   if (tracks.length === 1)
     status(t(where === "next" ? "willPlayNext" : "atEnd", { title: tracks[0].title }));
   changed();
@@ -329,9 +461,10 @@ function remaining() {
   return Math.max(0, length - (now.time || 0));
 }
 function analyse() {
-  const q = lib.queue;
+  const q = state.queue;
   const known = q.filter((t) => t.seconds > 0);
-  const total = known.reduce((s, t) => s + t.seconds, 0);
+  // A resumed piece only plays from where it stopped.
+  const total = known.reduce((s, t) => s + Math.max(0, t.seconds - (t.start || 0)), 0);
   const unknown = q.length - known.length;
   const counts = new Map();
   for (const x of q) counts.set(x.channel || t("unknownChannel"), (counts.get(x.channel || t("unknownChannel")) || 0) + 1);
@@ -346,8 +479,8 @@ function analyse() {
 function renderInsights(a) {
   const box = $("insights");
   box.replaceChildren();
-  if (!lib.queue.length) return;
-  const n = lib.queue.length;
+  if (!state.queue.length) return;
+  const n = state.queue.length;
   box.append(
     h("dl", { class: "stats" },
       h("div", { class: "stat" }, h("dt", {}, t("statTracks")), h("dd", {}, String(n))),
@@ -360,7 +493,7 @@ function renderInsights(a) {
   if (a.long) facts.push(h("li", {}, t("longCount", { n: a.long })));
   if (a.repeats) facts.push(h("li", { class: "warn" }, t("repeats", { n: count(a.repeats, "track") })));
   if (a.unknown) facts.push(h("li", {}, t("unknownCount", { n: count(a.unknown, "track") })));
-  if (lib.repeat) facts.push(h("li", {}, t("repeatOn")));
+  if (state.repeat) facts.push(h("li", {}, t("repeatOn")));
   const top = a.channels.slice(0, 5);
   const max = top[0]?.[1] || 1;
   const detail = h("details", { class: "detail", open: openInsights },
@@ -380,11 +513,11 @@ function renderInsights(a) {
 let openInsights = false;
 function renderQueue() {
   const a = analyse();
-  const n = lib.queue.length;
+  const n = state.queue.length;
   $("queueSummary").textContent = n
     ? `${count(n, "track")}${a.total ? " · " + span(a.total) : ""}`
     : t("empty");
-  $("repeat").setAttribute("aria-pressed", String(lib.repeat));
+  $("repeat").setAttribute("aria-pressed", String(state.repeat));
   $("clear").disabled = !n;
   $("shuffle").disabled = n < 2;
   renderInsights(a);
@@ -400,9 +533,9 @@ function renderQueue() {
   }
   let start = Date.now() + remaining() * 1000;
   let certain = true;
-  lib.queue.forEach((item, index) => {
+  state.queue.forEach((item, index) => {
     const when = certain ? at(start) : "";
-    if (item.seconds > 0) start += item.seconds * 1000;
+    if (item.seconds > 0) start += Math.max(0, item.seconds - (item.start || 0)) * 1000;
     else certain = false;
     const repeated = a.seen.get(item.id) > 1;
     const row = h(
@@ -415,21 +548,21 @@ function renderQueue() {
         h("div", { class: "sub" },
           index === 0 ? h("span", { class: "tag" }, t("nextTag")) : null,
           repeated ? h("span", { class: "warn" }, t("repeatTag")) : null,
+          item.start ? h("span", { class: "tag" }, t("resumeTag", { time: clock(item.start) })) : null,
           [item.seconds ? clock(item.seconds) : t("unknownLength"), item.channel].filter(Boolean).join(" · "),
         ),
       ),
       h("div", { class: "actions" },
-        iconButton("play", t("playNow"), () => { lib.queue.splice(index, 1); playNow(item); }),
-        index > 0 ? iconButton("up", t("toTop"), () => { lib.queue.splice(index, 1); lib.queue.unshift(item); changed(); }) : null,
-        iconButton("close", t("remove"), () => { lib.queue.splice(index, 1); changed(); }),
+        iconButton("play", t("playNow"), () => { state.queue.splice(index, 1); playNow(item); }),
+        index > 0 ? iconButton("up", t("toTop"), () => { state.queue.splice(index, 1); state.queue.unshift(item); changed(); }) : null,
+        iconButton("close", t("remove"), () => { state.queue.splice(index, 1); changed(); }),
       ),
     );
     dragHandlers(row, item.uid);
     list.append(row);
   });
-  const history = $("history");
-  history.replaceChildren(
-    ...lib.history.slice(0, 15).map((item) =>
+  $("history").replaceChildren(
+    ...history.slice(0, 15).map((item) =>
       h("li", { class: "row" },
         h("div", { class: "text" },
           h("div", { class: "title", title: item.title }, item.title),
@@ -439,7 +572,8 @@ function renderQueue() {
       ),
     ),
   );
-  $("historyBox").hidden = !lib.history.length;
+  $("historyBox").hidden = !history.length;
+  $("allHistory").textContent = t("allHistory", { n: history.length });
 }
 let dragging = null;
 function dragHandlers(row, uid) {
@@ -465,12 +599,12 @@ function dragHandlers(row, uid) {
     e.preventDefault();
     const after = row.classList.contains("drop-after");
     row.classList.remove("drop-after", "drop-before");
-    const from = lib.queue.findIndex((t) => t.uid === dragging);
+    const from = state.queue.findIndex((t) => t.uid === dragging);
     if (from < 0) return;
-    const [moved] = lib.queue.splice(from, 1);
-    let to = lib.queue.findIndex((t) => t.uid === uid);
+    const [moved] = state.queue.splice(from, 1);
+    let to = state.queue.findIndex((t) => t.uid === uid);
     if (after) to++;
-    lib.queue.splice(to, 0, moved);
+    state.queue.splice(to, 0, moved);
     changed();
   });
 }
@@ -486,7 +620,7 @@ function controls() {
   $("show").disabled = !(playing && session.kind === "video");
   $("mp3").disabled = busy;
   const paused = !now || now.paused;
-  $("playpause").disabled = busy || !key || (!session && !lib.queue.length);
+  $("playpause").disabled = busy || !key || (!session && !state.queue.length);
   $("playpause").replaceChildren(icon(session && !paused ? "pause" : "play"));
   const label = t(session && !paused ? "pause" : "play");
   $("playpause").title = label;
@@ -535,7 +669,7 @@ async function playNow(item) {
     const r = receiver();
     const backend = r.local ? null : await startRemote("live", null);
     status(t(r.local ? "startingPlayer" : "connecting"));
-    const answer = await bridge({ action: "start", id: backend, key, url: watchURL(entry.id), name: r.name, local: r.local });
+    const answer = await bridge({ action: "start", id: backend, key, url: watchURL(entry.id, entry.start), name: r.name, local: r.local });
     session = { kind: "video", id: answer.id, backend, local: r.local, name: r.name };
     begin(entry);
     if (backend) watchBackend(session);
@@ -552,14 +686,15 @@ async function playNow(item) {
   }
 }
 function begin(entry) {
-  now = { item: entry, time: 0, duration: 0, paused: false, ad: false, loadedAt: Date.now() };
+  now = { item: entry, time: entry.start || 0, duration: 0, paused: false, ad: false, loadedAt: Date.now() };
   lastProgress = Date.now();
+  rememberNow();
   showNow();
 }
 async function load(entry) {
   begin(entry);
   try {
-    await bridge({ action: "load", session: session.id, url: watchURL(entry.id) });
+    await bridge({ action: "load", session: session.id, url: watchURL(entry.id, entry.start) });
   } catch (e) {
     status(e.message, "error");
   }
@@ -567,14 +702,14 @@ async function load(entry) {
 // Moves the finished or skipped track to history (and back to the queue on repeat).
 function retire() {
   if (!now?.item || now.file) return;
-  const done = { ...now.item, seconds: now.item.seconds || Math.round(now.duration) };
-  lib.history = [done, ...lib.history.filter((t) => t.id !== done.id)];
-  if (lib.repeat) lib.queue.push({ ...done, uid: crypto.randomUUID() });
+  const done = { ...plain(now.item), seconds: now.item.seconds || Math.round(now.duration) };
+  remember(done);
+  if (state.repeat) state.queue.push({ ...done, uid: crypto.randomUUID() });
 }
 async function advance() {
   if (session?.kind !== "video") return;
   retire();
-  const next = lib.queue.shift();
+  const next = state.queue.shift();
   if (next) await load(next);
   else await stopAll(t("queueFinished"));
   changed();
@@ -599,6 +734,7 @@ async function stopAll(message = t("stopped"), kind = "") {
   }
   if (now && !now.file && message !== null) retire();
   now = null;
+  if (message !== null) rememberNow();
   busy = false;
   if (message !== null) status(message, kind);
   showNow();
@@ -675,7 +811,7 @@ async function playFile(file) {
 async function togglePause() {
   if (busy) return;
   if (!session) {
-    const next = lib.queue.shift();
+    const next = state.queue.shift();
     if (next) await playNow(next);
     return;
   }
@@ -699,7 +835,7 @@ async function playAll(items) {
   const tracks = items.filter((i) => i.kind !== "playlist").map(track);
   if (!tracks.length) return;
   const [first, ...rest] = tracks;
-  lib.queue.unshift(...rest);
+  state.queue.unshift(...rest);
   await playNow(first);
 }
 
@@ -738,6 +874,7 @@ function onPlayer(event) {
     now.time = event.time;
     now.duration = event.duration;
     now.ad = event.ad;
+    if (!event.ad && Date.now() - positionSaved > 10000) rememberNow();
     if (event.duration && !now.item.seconds) {
       now.item.seconds = Math.round(event.duration);
       renderQueue();
@@ -758,7 +895,7 @@ setInterval(() => {
   }
 }, 3000);
 // Keep the predicted start times current.
-setInterval(() => lib.queue.length && renderQueue(), 30000);
+setInterval(() => state.queue.length && renderQueue(), 30000);
 
 /* ---------- wiring ---------- */
 $("searchForm").addEventListener("submit", (e) => {
@@ -772,22 +909,30 @@ $("q").addEventListener("keydown", (e) => {
     renderResults();
   }
 });
+function setFilter(value) {
+  state.filter = value;
+  for (const button of document.querySelectorAll(".filters button"))
+    button.setAttribute("aria-checked", String(button.dataset.filter === value));
+}
 for (const button of document.querySelectorAll(".filters button")) {
   button.addEventListener("click", () => {
-    filter = button.dataset.filter;
-    for (const other of document.querySelectorAll(".filters button"))
-      other.setAttribute("aria-checked", String(other === button));
+    setFilter(button.dataset.filter);
+    persist();
     if ($("q").value.trim()) search();
   });
 }
 $("scan").onclick = scan;
 $("theme").onclick = () => {
   const order = ["auto", "dark", "light"];
-  lib.theme = order[(order.indexOf(lib.theme) + 1) % order.length];
+  settings.theme = order[(order.indexOf(settings.theme) + 1) % order.length];
   applyTheme();
-  persist();
+  saveSettings().catch((e) => status(e.message, "error"));
 };
-$("devices").onchange = controls;
+$("devices").onchange = () => {
+  state.output = $("devices").value === "local" ? "local" : "receiver";
+  persist();
+  controls();
+};
 $("mp3").onchange = () => playFile($("mp3").files[0]);
 $("playpause").onclick = togglePause;
 $("skip").onclick = () => advance();
@@ -803,34 +948,111 @@ $("seek").addEventListener("input", () => {
   $("seek").style.setProperty("--p", `${(Number($("seek").value) / max) * 100}%`);
 });
 $("repeat").onclick = () => {
-  lib.repeat = !lib.repeat;
+  state.repeat = !state.repeat;
   changed();
 };
 $("shuffle").onclick = () => {
-  for (let i = lib.queue.length - 1; i > 0; i--) {
+  for (let i = state.queue.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
-    [lib.queue[i], lib.queue[j]] = [lib.queue[j], lib.queue[i]];
+    [state.queue[i], state.queue[j]] = [state.queue[j], state.queue[i]];
   }
   changed();
 };
-let clearTimer = 0;
-$("clear").onclick = () => {
-  const button = $("clear");
-  if (button.dataset.confirm) {
-    lib.queue = [];
-    delete button.dataset.confirm;
-    button.textContent = t("clear");
-    changed();
-    return;
+askTwice($("clear"), () => {
+  state.queue = [];
+  changed();
+});
+$("allHistory").onclick = openHistory;
+
+/* ---------- settings ---------- */
+function size(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ["KB", "MB", "GB"];
+  let n = bytes / 1024, i = 0;
+  while (n >= 1024 && i < units.length - 1) {
+    n /= 1024;
+    i++;
   }
-  button.dataset.confirm = "1";
-  button.textContent = t("sure");
-  clearTimeout(clearTimer);
-  clearTimer = setTimeout(() => {
-    delete button.dataset.confirm;
-    button.textContent = t("clear");
-  }, 3000);
+  return `${n.toLocaleString(lang === "pl" ? "pl-PL" : "en-US", { maximumFractionDigits: 1 })} ${units[i]}`;
+}
+function renderPrefs() {
+  $("prefLanguage").value = settings.language;
+  $("prefTheme").value = settings.theme;
+  $("prefRestore").checked = settings.restoreQueue;
+  $("prefResume").checked = settings.resume;
+  $("prefHistory").checked = settings.keepHistory;
+  const r = settings.receiver;
+  $("prefReceiver").textContent = r?.ip ? `${r.name || t("receiver")} · ${r.ip}` : t("noSavedReceiver");
+  $("forgetReceiver").disabled = !r?.ip;
+  $("prefHistoryInfo").textContent = history.length ? count(history.length, "track") : t("historyEmptyShort");
+  $("clearHistory").disabled = !history.length;
+  $("prefSearches").textContent = state.searches.length ? state.searches.join(", ") : t("none");
+  $("clearSearches").disabled = !state.searches.length;
+  $("prefCache").textContent = size(cacheBytes);
+  $("clearCache").disabled = !cacheBytes;
+  for (const name of ["settings", "state", "cache"]) $("path-" + name).textContent = places?.[name] || "—";
+  $("portableNote").hidden = !places?.portable;
+}
+async function changeSetting(apply) {
+  apply();
+  try {
+    return await saveSettings();
+  } catch (e) {
+    $("prefNote").textContent = e.message;
+  } finally {
+    renderPrefs();
+  }
+}
+$("openPrefs").onclick = async () => {
+  $("prefNote").textContent = "";
+  renderPrefs();
+  $("prefs").showModal();
+  try {
+    cacheBytes = (await (await fetch("/config")).json()).cache || 0;
+    renderPrefs();
+  } catch {}
 };
+$("prefLanguage").onchange = async () => {
+  const answer = await changeSetting(() => (settings.language = $("prefLanguage").value));
+  if (!answer || answer.lang === lang) return;
+  // Reloading would stop the music; a network search can simply start again.
+  if (session || (busy && !scanning)) $("prefNote").textContent = t("languageLater");
+  else location.reload();
+};
+$("prefTheme").onchange = () =>
+  changeSetting(() => {
+    settings.theme = $("prefTheme").value;
+    applyTheme();
+  });
+$("prefRestore").onchange = () => changeSetting(() => (settings.restoreQueue = $("prefRestore").checked));
+$("prefResume").onchange = () => changeSetting(() => (settings.resume = $("prefResume").checked));
+$("prefHistory").onchange = () =>
+  changeSetting(() => (settings.keepHistory = $("prefHistory").checked)).then(() => view.kind === "history" && renderResults());
+$("forgetReceiver").onclick = async () => {
+  try {
+    await api("/forget?what=receiver");
+    settings.receiver = null;
+  } catch (e) {
+    $("prefNote").textContent = e.message;
+  }
+  renderPrefs();
+};
+askTwice($("clearHistory"), clearHistory);
+$("clearSearches").onclick = () => {
+  state.searches = [];
+  persist();
+  renderPrefs();
+  if (view.kind === "welcome") renderResults();
+};
+$("clearCache").onclick = async () => {
+  try {
+    cacheBytes = (await api("/forget?what=cache")).cache;
+  } catch (e) {
+    $("prefNote").textContent = e.message;
+  }
+  renderPrefs();
+};
+$("prefs").addEventListener("click", (e) => e.target === $("prefs") && $("prefs").close());
 document.addEventListener("keydown", (e) => {
   const typing = e.target.closest?.("input, select, textarea, [contenteditable]");
   if (e.key === "/" && !typing) {
@@ -843,6 +1065,11 @@ document.addEventListener("keydown", (e) => {
   }
 });
 window.addEventListener("pagehide", () => {
+  // Keep the position of the piece that is playing when the window closes.
+  if (key && session?.kind === "video" && now) {
+    state.now = { ...plain(now.item), at: Math.floor(now.time || 0) };
+    fetch("/state", { method: "POST", headers: { "X-Player-Key": key, ...JSON_TYPE }, body: JSON.stringify(snapshot()), keepalive: true }).catch(() => {});
+  }
   if (session?.backend)
     fetch("/stop/" + session.backend, {
       method: "POST",
@@ -861,18 +1088,30 @@ fetch("/config")
   .then((r) => r.json())
   .then((c) => {
     key = c.key;
-    if (c.library && typeof c.library === "object") {
-      for (const name of ["queue", "history", "searches"])
-        if (Array.isArray(c.library[name])) lib[name] = c.library[name];
-      lib.repeat = !!c.library.repeat;
-      lib.theme = c.library.theme;
-      applyTheme();
-      lib.queue = lib.queue.filter((t) => t && /^[\w-]{11}$/.test(t.id)).map((t) => ({ ...t, uid: t.uid || crypto.randomUUID() }));
-      renderQueue();
-      if (view.kind === "welcome") renderResults();
-    }
-    if (c.receiver?.ip) addDevice(c.receiver).selected = true;
-    else scan();
+    settings = { ...settings, ...c.settings };
+    places = c.places;
+    cacheBytes = c.cache || 0;
+    applyTheme();
+    const saved = c.state && typeof c.state === "object" ? c.state : {};
+    if (Array.isArray(saved.searches)) state.searches = saved.searches.filter((s) => typeof s === "string");
+    state.repeat = !!saved.repeat;
+    state.output = saved.output === "local" ? "local" : "receiver";
+    if (["", "long", "playlists"].includes(saved.filter)) setFilter(saved.filter);
+    if (settings.restoreQueue && Array.isArray(saved.queue))
+      state.queue = saved.queue.filter(validTrack).map((t) => ({ ...t, uid: t.uid || crypto.randomUUID() }));
+    // The piece that was playing when Salon closed comes back first, from where it stopped.
+    const last = saved.now;
+    if (settings.resume && validTrack(last) && last.at >= 15 && (!last.seconds || last.at < last.seconds - 15))
+      state.queue.unshift({ ...plain(last), uid: crypto.randomUUID(), start: Math.floor(last.at) });
+    state.now = null;
+    if (Array.isArray(c.history))
+      history = c.history.filter(validTrack).map((t) => ({ ...plain(t), played: Number(t.played) || 0, plays: Math.max(1, Number(t.plays) || 1) }));
+    renderQueue();
+    if (view.kind === "welcome") renderResults();
+    if (settings.receiver?.ip) {
+      const option = addDevice(settings.receiver);
+      if (state.output !== "local") option.selected = true;
+    } else scan();
     controls();
   })
   .catch((e) => status(e.message, "error"));

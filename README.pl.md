@@ -20,11 +20,23 @@ Gotowe paczki dla Windows x64 i Linuksa x86-64 znajdziesz w [GitHub Releases](ht
 2. Wybierz wyjście dźwięku w prawym górnym rogu. Możesz od razu sprawdzić odtwarzacz na **głośnikach laptopa**.
 3. Wpisz kompozytora, utwór lub wykonawcę i naciśnij Enter. Klawisz `/` przenosi do pola wyszukiwania. Wyniki możesz zawęzić do **długich form** (ponad 20 minut) albo do **albumów i playlist**. Wklejony link YouTube otwiera od razu film lub playlistę.
 4. Przy każdym wyniku są trzy przyciski: **graj teraz**, **jako następny** i **na koniec kolejki**. Album otworzysz przyciskiem **Otwórz**, a potem zagrasz od początku albo dodasz w całości.
-5. Kolejka po prawej pokazuje przewidywany początek każdego utworu, łączny czas i godzinę zakończenia. **Przegląd kolejki** zawiera najdłuższy utwór, długie formy, powtórzenia i udział kanałów. Kolejność zmienisz przeciąganiem, a kolejkę możesz przetasować lub powtarzać. Kolejka i historia zostają zapamiętane do następnego uruchomienia.
+5. Kolejka po prawej pokazuje przewidywany początek każdego utworu, łączny czas i godzinę zakończenia. **Przegląd kolejki** zawiera najdłuższy utwór, długie formy, powtórzenia i udział kanałów. Kolejność zmienisz przeciąganiem, a kolejkę możesz przetasować lub powtarzać. Kolejka, ostatnie wyszukiwania, wybrane wyjście i filtr wracają przy następnym uruchomieniu. Utwór przerwany zamknięciem Salonu wraca na początek kolejki i gra dalej od miejsca, w którym przerwano.
 6. Pasek na dole steruje odtwarzaniem: pauza (także spacją), następny utwór, zatrzymanie i przewijanie. YouTube gra w osobnym, zminimalizowanym oknie odtwarzacza. Przycisk **Pokaż wideo** je otwiera, gdy chcesz zobaczyć obraz albo YouTube poprosi o potwierdzenie.
-7. Przycisk **Plik MP3** odtwarza lokalny plik do 64 MiB. Przycisk ◐ w nagłówku przełącza motyw: automatyczny, ciemny albo jasny. Język (polski albo angielski) wynika z ustawień systemu; zmienna `SALON_LANG=pl` lub `SALON_LANG=en` go wymusza.
+7. **Historia słuchania** pokazuje utwory pogrupowane według dni, z godziną odtworzenia i liczbą odtworzeń. Każdy można zagrać ponownie, jako następny albo dodać na koniec kolejki.
+8. Przycisk **Plik MP3** odtwarza lokalny plik do 64 MiB. Przycisk ◐ w nagłówku przełącza motyw: automatyczny, ciemny albo jasny.
+9. **Ustawienia** (koło zębate w prawym górnym rogu): język, motyw, przywracanie kolejki, wznawianie przerwanego utworu, zapisywanie historii, zapomnienie amplitunera oraz czyszczenie historii, ostatnich wyszukiwań i zapisanych wyników. Język (polski albo angielski) domyślnie wynika z ustawień systemu; zmienna `SALON_LANG=pl` lub `SALON_LANG=en` wymusza go niezależnie od ustawień.
 
-Salon jest przenośny i nie zmienia ustawień systemu. Aby go odinstalować, usuń rozpakowany katalog oraz katalog ustawień `Salon` (`%APPDATA%\Salon` w Windows, `~/.config/Salon` w Linuksie). Ustawienia wcześniejszej wersji („Odtwarzacz Yamaha”) zostają przeniesione automatycznie przy pierwszym uruchomieniu.
+Salon nie zmienia ustawień systemu. Swoje dane trzyma w trzech miejscach, widocznych na dole okna ustawień:
+
+| | Windows | Linux |
+| --- | --- | --- |
+| Ustawienia i zapamiętany amplituner (`settings.json`) | `%APPDATA%\Salon` | `~/.config/Salon` |
+| Kolejka i przerwany utwór (`state.json`), historia (`history.json`), profil silnika | `%LOCALAPPDATA%\Salon` | `~/.local/state/Salon` |
+| Zapisane wyniki wyszukiwania i pamięć podręczna silnika, do usunięcia bez szkody | `%LOCALAPPDATA%\Salon\Cache` | `~/.cache/Salon` |
+
+W Linuksie obowiązują zmienne `XDG_CONFIG_HOME`, `XDG_STATE_HOME` i `XDG_CACHE_HOME`. Dla **wersji przenośnej**, np. na pendrivie, utwórz katalog `data` obok programu: Salon zapisze wtedy wszystko tam, a nic w profilu użytkownika. Zmienna `SALON_HOME` wskazuje taki katalog wprost. Pliki Salonu 0.3 i wcześniejszego „Odtwarzacza Yamaha” zostają przeniesione automatycznie przy pierwszym uruchomieniu.
+
+Aby odinstalować Salon, usuń rozpakowany katalog oraz trzy katalogi `Salon` wymienione powyżej.
 
 ## Pierwsze połączenie z Yamahą
 
@@ -42,7 +54,7 @@ Kod Go obsługuje sieć, wybudzenie, uruchamianie okna i wyszukiwanie w YouTube 
 
 ## Podpisywanie kodu i prywatność
 
-Zasady podpisywania wydań dla Windows ([code signing policy](https://salon-player.github.io/pl/code-signing/)) oraz [polityka prywatności](https://salon-player.github.io/pl/privacy/) są opisane na stronie projektu. W skrócie: Salon nie ma telemetrii ani kont, a z YouTube i urządzeniami w sieci domowej łączy się tylko wtedy, gdy wyszukujesz, odtwarzasz albo szukasz amplitunera.
+Zasady podpisywania wydań dla Windows ([code signing policy](https://salon-player.github.io/pl/code-signing/)) oraz [polityka prywatności](https://salon-player.github.io/pl/privacy/) są opisane na stronie projektu. W skrócie: Salon nie ma telemetrii ani kont, a z YouTube i urządzeniami w sieci domowej łączy się tylko wtedy, gdy wyszukujesz, odtwarzasz albo szukasz amplitunera. Ustawienia, kolejka, historia słuchania i zapisane wyniki zostają wyłącznie na Twoim komputerze; historię można wyłączyć i wyczyścić w ustawieniach.
 
 ## Komponenty i licencje
 

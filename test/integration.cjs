@@ -69,7 +69,8 @@ const listen = async (port, host, handler) => {
       SALON_NO_BROWSER: "1",
       // The assertions below read the Polish interface.
       SALON_LANG: "pl",
-      XDG_CONFIG_HOME: process.cwd() + "/test-config",
+      // Settings, state, history and cache all go to one folder, like a portable copy.
+      SALON_HOME: process.cwd() + "/salon-home",
     },
   });
   child.stderr.pipe(process.stderr);
@@ -197,6 +198,34 @@ const listen = async (port, host, handler) => {
     () => document.querySelector("#status").textContent === "Zatrzymano",
   );
   console.log("Local playback started and stopped");
+
+  // Settings, state and history are written to disk and come back after a reload.
+  const home = path.join(process.cwd(), "salon-home");
+  const readJSON = (name) => JSON.parse(fs.readFileSync(path.join(home, name), "utf8"));
+  const plays = async () => {
+    for (let i = 0; i < 40; i++) {
+      try {
+        const list = readJSON("history.json");
+        const a = list.find((e) => e.id === "AAAAAAAAAAA");
+        const saved = readJSON("state.json");
+        if (a?.plays === 2 && saved.now === null && saved.output === "local") return list;
+      } catch {}
+      await page.waitForTimeout(250);
+    }
+    throw Error("history.json and state.json were not written");
+  };
+  const list = await plays();
+  assert.deepEqual(list.map((e) => e.id), ["AAAAAAAAAAA", "BBBBBBBBBBB"]);
+  assert(list.every((e) => e.played > 0));
+  assert.equal(readJSON("settings.json").receiver.ip, ip);
+  await page.reload();
+  await page.waitForFunction(() => document.querySelectorAll("#history .row").length === 2);
+  assert.equal(await page.locator("#devices").inputValue(), "local");
+  // The settings dialog shows the data folders.
+  await page.locator("#openPrefs").click();
+  assert.equal(await page.locator("#path-state").textContent(), home);
+  await page.locator("#prefs [value=close]").click();
+  console.log("Settings, state and history kept");
   const info = await context.newPage();
   await info.goto("chrome://extensions-internals");
   const internals = await info.locator("body").innerText();

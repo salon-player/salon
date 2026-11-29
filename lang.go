@@ -3,11 +3,26 @@ package main
 import (
 	"os"
 	"strings"
+	"sync/atomic"
 )
 
-// lang is the interface language: Polish on a Polish system, English otherwise.
-// SALON_LANG=pl or SALON_LANG=en overrides the system setting.
-var lang = pickLanguage(os.Getenv("SALON_LANG"), systemLanguage)
+// The interface language: chosen in the settings, or Polish on a Polish system
+// and English otherwise. SALON_LANG=pl or SALON_LANG=en overrides both.
+var (
+	override = os.Getenv("SALON_LANG")
+	current  atomic.Value
+)
+
+func init() { useLanguage("auto") }
+
+func lang() string { return current.Load().(string) }
+
+// useLanguage applies the language from the settings: "pl", "en" or "auto".
+func useLanguage(choice string) { current.Store(chooseLanguage(override, choice, systemLanguage)) }
+
+func chooseLanguage(override, choice string, system func() string) string {
+	return pickLanguage(override, func() string { return pickLanguage(choice, system) })
+}
 
 func pickLanguage(override string, system func() string) string {
 	switch strings.ToLower(override) {
@@ -33,7 +48,7 @@ func localeLanguage(values ...string) string {
 
 // tr picks the text for the interface language.
 func tr(pl, en string) string {
-	if lang == "pl" {
+	if lang() == "pl" {
 		return pl
 	}
 	return en

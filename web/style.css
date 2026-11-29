@@ -909,3 +909,136 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
     animation: none !important;
   }
 }
+
+/* History view */
+.welcome-more {
+  margin-top: 26px !important;
+}
+.day {
+  margin: 22px 0 6px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+.history-all {
+  margin: 8px 0 0 6px;
+}
+
+/* Settings */
+.prefs {
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.6);
+}
+.prefs::backdrop {
+  background: rgba(10, 9, 8, 0.55);
+}
+.prefs form {
+  padding: 6px 24px 22px;
+}
+.prefs-head {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 -24px;
+  padding: 14px 16px 10px 24px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+.prefs-head h2 {
+  margin: 0;
+  font: 400 24px/1.2 var(--serif);
+}
+.prefs section {
+  padding: 14px 0 6px;
+  border-bottom: 1px solid var(--line);
+}
+.prefs section:last-child {
+  border-bottom: 0;
+}
+.prefs h3 {
+  margin: 4px 0 10px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+.pref-note:empty {
+  display: none;
+}
+.pref-note {
+  margin: 14px 0 0;
+  padding: 8px 12px;
+  border-left: 2px solid var(--accent);
+  background: var(--accent-soft);
+  border-radius: 0 8px 8px 0;
+  font-size: 14px;
+}
+.pref-field,
+.pref-row,
+.pref-check {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 7px 0;
+}
+.pref-check {
+  justify-content: flex-start;
+  align-items: flex-start;
+  cursor: pointer;
+}
+.pref-check input {
+  margin: 3px 2px 0;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+  flex: none;
+}
+.pref-row > span,
+.pref-check > span {
+  display: grid;
+  min-width: 0;
+}
+.prefs b {
+  font-weight: 500;
+}
+.prefs small,
+.pref-hint {
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.pref-hint {
+  margin: 0 0 6px;
+}
+.pref-row button {
+  flex: none;
+}
+.paths {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 14px;
+  margin: 10px 0 8px;
+  font-size: 13px;
+}
+.paths dt {
+  color: var(--muted);
+}
+.paths dd {
+  margin: 0;
+  font-family: ui-monospace, "Cascadia Mono", "DejaVu Sans Mono", monospace;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
