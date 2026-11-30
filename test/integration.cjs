@@ -4,7 +4,8 @@ const { chromium } = require("playwright-core"),
   dgram = require("node:dgram"),
   assert = require("node:assert/strict"),
   { spawn } = require("node:child_process"),
-  events = require("node:events");
+  events = require("node:events"),
+  net = require("node:net");
 const path = require("node:path");
 const dist = path.resolve(__dirname, "../dist/linux");
 const ip = "192.168.207.9",
@@ -52,6 +53,48 @@ const listen = async (port, host, handler) => {
         .on("error", () => {});
     }
   });
+  // A radio directory with one station, and the station itself: an old
+  // SHOUTcast-style server ("ICY 200 OK") that sends the title of the piece.
+  const radioAsked = [];
+  await listen(8020, ip, (q, r) => {
+    radioAsked.push(q.url);
+    r.setHeader("Content-Type", "application/json");
+    r.end(
+      JSON.stringify([
+        { stationuuid: "test-1", name: "Salon Test FM", url: "http://" + ip + ":8021/live", url_resolved: "http://" + ip + ":8021/live", codec: "MP3", bitrate: 128, hls: 0, lastcheckok: 1, countrycode: "PL", tags: "jazz,test", clickcount: 10, favicon: "" },
+        { stationuuid: "test-2", name: "Broken HLS", url_resolved: "http://" + ip + ":8021/hls", codec: "AAC", hls: 1, lastcheckok: 1, clickcount: 99 },
+      ]),
+    );
+  });
+  const tone = fs.readFileSync("radio.mp3");
+  const station = net.createServer((socket) => {
+    socket.on("error", () => {});
+    socket.once("data", () => {
+      const every = 16000;
+      socket.write("ICY 200 OK\r\ncontent-type: audio/mpeg\r\nicy-name: Salon Test FM\r\nicy-metaint: " + every + "\r\n\r\n");
+      const meta = Buffer.from("StreamTitle='Test Artist - Test Song';");
+      const block = Buffer.alloc(1 + Math.ceil(meta.length / 16) * 16);
+      block[0] = Math.ceil(meta.length / 16);
+      meta.copy(block, 1);
+      let at = 0;
+      const send = () => {
+        if (socket.destroyed) return clearInterval(timer);
+        let part = tone.subarray(at, at + every);
+        at += every;
+        if (part.length < every) {
+          at = every - part.length;
+          part = Buffer.concat([part, tone.subarray(0, at)]);
+        }
+        socket.write(Buffer.concat([part, block]));
+      };
+      const timer = setInterval(send, 1000);
+      send();
+      socket.on("close", () => clearInterval(timer));
+    });
+  });
+  servers.push(station);
+  station.listen(8021, ip);
+  await events.once(station, "listening");
   udp = dgram.createSocket({ type: "udp4", reuseAddr: true });
   udp.bind(1900);
   await events.once(udp, "listening");
@@ -71,6 +114,8 @@ const listen = async (port, host, handler) => {
       SALON_LANG: "pl",
       // Settings, state, history and cache all go to one folder, like a portable copy.
       SALON_HOME: process.cwd() + "/salon-home",
+      // The radio directory and its station are on the test network.
+      SALON_RADIO_API: "http://" + ip + ":8020",
     },
   });
   child.stderr.pipe(process.stderr);
@@ -247,6 +292,55 @@ const listen = async (port, host, handler) => {
   assert.equal(await page.locator("#path-state").textContent(), home);
   await page.locator("#prefs [value=close]").click();
   console.log("Settings, state and history kept");
+  // Internet radio on the laptop speakers: the panel plays the station itself.
+  await page.locator('.filters [data-filter="radio"]').click();
+  await page.locator(".station").first().waitFor({ timeout: 10000 });
+  assert.equal(await page.locator(".station").count(), 1, "HLS stations are left out");
+  assert(radioAsked.some((u) => u.includes("hidebroken=true")));
+  assert.equal(await page.locator("#q").getAttribute("placeholder"), "Nazwa stacji, miasto albo gatunek");
+  await page.locator('.station [data-act="listen"]').click();
+  await statusIs("♪ Test Artist - Test Song", 12000);
+  assert.equal(await page.locator("#nowTitle").textContent(), "Salon Test FM");
+  assert.equal(await page.locator("#remaining").textContent(), "na żywo");
+  await page.locator(".station.playing").first().waitFor({ timeout: 5000 });
+  await page.locator('.station [data-act="favourite"]').first().click();
+  // A pause lets go of the stream; play connects again.
+  await page.locator("#playpause").click();
+  await page.waitForFunction(() => document.querySelector("#elapsed").textContent === "—");
+  await page.evaluate(() => (document.querySelector("#status").textContent = ""));
+  await page.locator("#playpause").click();
+  await statusIs("♪ Test Artist - Test Song", 12000);
+  await page.locator("#stop").click();
+  await page.waitForFunction(() => document.querySelector("#status").textContent === "Zatrzymano");
+  console.log("Radio played on the laptop speakers");
+
+  // On the receiver the player window plays the station and the receiver gets MP3.
+  await page.locator("#devices").selectOption({ index: 1 });
+  const radioWindow = context.waitForEvent("page", { timeout: 12000 });
+  await page.locator('.station [data-act="listen"]').first().click();
+  const radioPlayer = await radioWindow;
+  await radioPlayer.waitForURL(/\/radio\.html\?/, { timeout: 12000 });
+  await statusIs("♪ Test Artist - Test Song", 20000);
+  const heard = audio.length - 1;
+  await page.waitForTimeout(4200);
+  fs.writeFileSync("radio-received.mp3", Buffer.concat(audio[heard]));
+  console.log("Radio bytes", fs.statSync("radio-received.mp3").size);
+  assert(fs.statSync("radio-received.mp3").size > 20000);
+  // Next goes back to the queue: a YouTube piece takes over the same player
+  // window and the receiver's stream, without waking the receiver again.
+  await page.locator("#historyBox summary").click();
+  await page.locator("#history .actions button").first().click();
+  await page.locator("#queue .row").first().waitFor();
+  await page.locator("#skip").click();
+  await radioPlayer.waitForURL(/youtube\.com\/watch/, { timeout: 8000 });
+  const ended = radioPlayer.waitForEvent("close", { timeout: 8000 });
+  await page.locator("#stop").click();
+  await ended;
+  const saved = readJSON("state.json");
+  assert.deepEqual(saved.stations.map((s) => s.id), ["test-1"]);
+  assert.equal(saved.heard[0].id, "test-1");
+  console.log("Radio played on the receiver and handed over to YouTube");
+
   const info = await context.newPage();
   await info.goto("chrome://extensions-internals");
   const internals = await info.locator("body").innerText();
@@ -256,6 +350,10 @@ const listen = async (port, host, handler) => {
   assert.equal(ubo.location, "COMPONENT");
   assert.equal(ubo.disable_reasons.length, 0);
   assert.deepEqual(actions, [
+    "wake",
+    "SetAVTransportURI",
+    "Play",
+    "Stop",
     "wake",
     "SetAVTransportURI",
     "Play",
@@ -283,7 +381,7 @@ const listen = async (port, host, handler) => {
     if (child) child.kill("SIGINT");
     if (udp) udp.close();
     for (const s of servers) {
-      s.closeAllConnections();
+      s.closeAllConnections?.();
       s.close();
     }
   });

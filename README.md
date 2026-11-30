@@ -19,6 +19,7 @@ Salon runs on Windows x64, macOS 12 or later (Apple Silicon and Intel) and Linux
 - **Playback bar** with pause (also the space bar), previous, next, stop and seek. YouTube plays in a separate minimised player window; **Show video** brings it up.
 - **System media controls**: play, pause, next and previous from the media panel of the system (MPRIS on Linux, the Windows media overlay, Now Playing on macOS) and the keyboard's media keys. Next and previous follow Salon's queue, not YouTube's suggestions. While the Salon window is in the background, a notification from Salon (with its own name and icon) shows each new piece with its thumbnail, and on Linux a button for the next one. On macOS the notification comes from the engine.
 - **Output**: laptop speakers or a Yamaha receiver over DLNA. The receiver is woken up automatically, and the music reaches it as one continuous MP3 stream (44.1 kHz, 192 kb/s) across tracks.
+- **Internet radio** (the **Radio** button next to the result kinds): thousands of stations from the open [radio-browser.info](https://www.radio-browser.info/) directory, found by name, city or genre, with popular stations of your country, favourite and recently heard stations. The title on air is shown and announced like a new piece. Stations play on the laptop speakers or the receiver; Salon passes their streams on, so HTTP and HTTPS stations, MP3, AAC, Ogg and Opus all work. Next leaves the radio for the queue.
 - **MP3 file** playback for local files up to 64 MiB.
 - Dark, light or automatic theme, in English or Polish. The language follows the system unless chosen in the settings; `SALON_LANG=en` or `SALON_LANG=pl` overrides both.
 
@@ -74,9 +75,10 @@ The full text is on the website: [privacy policy](https://salon-player.github.io
 Salon has no telemetry, no accounts and no server of its own. It connects to other systems only to do what you ask:
 
 - **YouTube** (`youtube.com`, `ytimg.com`): searching, opening playlists, showing thumbnails and playing the pieces you choose.
+- **Internet radio**: the [radio-browser.info](https://www.radio-browser.info/) directory when you open the radio or search for stations, the servers of the station you play, and station logos from their own addresses. Salon does not report plays to the directory. Stream addresses on your local network are refused.
 - **Your home network**: searching for receivers (SSDP), waking the chosen receiver and streaming audio to it. Salon searches the network by itself only on the first start, when no receiver has been saved yet.
 
-The receiver address, the settings, the queue, the listening history, recent searches and saved search results are stored only on your computer, in the folders listed under [Download](#download). History can be turned off and cleared in the settings. The bundled Helium engine and its uBlock Origin component may download filter list updates on their own; see [Helium](https://github.com/imputnet/helium) for its privacy practices.
+The receiver address, the settings, the queue, the listening history, favourite and recently heard stations, recent searches and saved search results are stored only on your computer, in the folders listed under [Download](#download). History can be turned off and cleared in the settings. The bundled Helium engine and its uBlock Origin component may download filter list updates on their own; see [Helium](https://github.com/imputnet/helium) for its privacy practices.
 
 ## Components and licences
 

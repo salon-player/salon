@@ -1,0 +1,25 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" type="image/svg+xml" href="icon.svg" />
+    <title>Salon</title>
+    <style>
+      :root { color-scheme: dark; }
+      body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #121110; color: #ebe5d9; font: 16px/1.5 system-ui, sans-serif; text-align: center; }
+      img { width: 56px; height: 56px; opacity: 0.85; }
+      h1 { margin: 12px 0 4px; font: 400 26px/1.2 Georgia, serif; }
+      p { margin: 0; color: #a59d8f; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="icon.svg" alt="" />
+      <h1 id="name">Salon</h1>
+      <p id="state"></p>
+    </main>
+    <audio id="sound" autoplay></audio>
+    <script src="radio.js"></script>
+  </body>
+</html>

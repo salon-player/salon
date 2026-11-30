@@ -7,7 +7,7 @@ let key = "";
 // settings are the user's choices, state is what to restore on the next start,
 // history is what was played, newest first.
 let settings = { language: "auto", theme: "auto", restoreQueue: true, resume: true, keepHistory: true, notify: true, receiver: null };
-const state = { queue: [], searches: [], repeat: false, filter: "", output: "", now: null };
+const state = { queue: [], searches: [], repeat: false, filter: "", output: "", now: null, stations: [], heard: [] };
 let history = [];
 let places = null;
 let cacheBytes = 0;
@@ -15,9 +15,12 @@ const HISTORY_LIMIT = 500;
 // Pieces played in this run, newest last, for "previous".
 const played = [];
 const THEMES = { auto: ["auto", "themeAuto"], dark: ["moon", "themeDark"], light: ["sun", "themeLight"] };
-// A playback session: { kind: "video" | "file", id, backend, local, receiver }.
+// A playback session: { kind: "video" | "file" | "radio", id, backend, local, name, bridge }.
+// bridge: the player window plays it (YouTube, or radio on the receiver).
+// Radio also has { stream, station }, and audio when the panel plays it.
 let session = null;
 // The track on the transport bar: { item, time, duration, paused, ad, file }.
+// Radio counts as a file (it is not a YouTube piece) and adds { radio, started, song }.
 let now = null;
 let busy = false;
 let view = { kind: "welcome" };
@@ -188,6 +191,7 @@ async function search(query = $("q").value) {
     renderResults();
     return;
   }
+  if (state.filter === "radio") return searchStations(query);
   $("q").value = query;
   view = { kind: "loading", query };
   renderResults();
@@ -277,6 +281,14 @@ function legend() {
 function renderResults() {
   const box = $("results");
   box.replaceChildren();
+  if (view.kind === "welcome" && state.filter === "radio") {
+    renderRadioHome(box);
+    return;
+  }
+  if (view.kind === "stations") {
+    renderStations(box);
+    return;
+  }
   if (view.kind === "welcome") {
     box.append(
       h("div", { class: "welcome" },
@@ -440,6 +452,263 @@ function askTwice(button, action) {
   return button;
 }
 const confirmButton = (label, action) => askTwice(h("button", { type: "button", class: "quiet small" }, label), action);
+
+/* ---------- internet radio ---------- */
+const STATION_LIMIT = 100;
+const regionNames = (() => {
+  try {
+    return new Intl.DisplayNames([lang], { type: "region" });
+  } catch {
+    return null;
+  }
+})();
+function placeName(code) {
+  try {
+    return (code && regionNames?.of(code)) || code || "";
+  } catch {
+    return code || "";
+  }
+}
+// The country of the system's language settings, for popular stations.
+function homeCountry() {
+  try {
+    const region = new Intl.Locale(navigator.language || "").maximize().region;
+    if (/^[A-Z]{2}$/.test(region || "")) return region;
+  } catch {}
+  return lang === "pl" ? "PL" : "";
+}
+const validStation = (s) =>
+  s && typeof s === "object" && typeof s.id === "string" && s.id && s.id.length <= 64 && typeof s.name === "string" && /^https?:\/\//.test(s.url || "");
+const plainStation = (s) => ({
+  id: s.id,
+  name: s.name,
+  url: s.url,
+  favicon: /^https:\/\//.test(s.favicon || "") ? s.favicon : "",
+  homepage: s.homepage || "",
+  country: s.country || "",
+  tags: Array.isArray(s.tags) ? s.tags.slice(0, 4).map(String) : [],
+  codec: s.codec || "",
+  bitrate: Number(s.bitrate) || 0,
+});
+const isFavourite = (id) => state.stations.some((s) => s.id === id);
+function toggleFavourite(station) {
+  state.stations = isFavourite(station.id)
+    ? state.stations.filter((s) => s.id !== station.id)
+    : [plainStation(station), ...state.stations].slice(0, STATION_LIMIT);
+  persist();
+  renderResults();
+}
+// Stations played recently, newest first.
+function hear(station) {
+  state.heard = [plainStation(station), ...state.heard.filter((s) => s.id !== station.id)].slice(0, 8);
+  persist();
+}
+function stationLogo(station) {
+  const box = h("span", { class: "station-logo", "aria-hidden": "true" }, icon("radio"));
+  if (station.favicon) {
+    const img = h("img", { src: station.favicon, alt: "", loading: "lazy", referrerpolicy: "no-referrer" });
+    img.onerror = () => img.remove();
+    box.append(img);
+  }
+  return box;
+}
+function stationRow(station) {
+  const fav = isFavourite(station.id);
+  const on = session?.kind === "radio" && session.station.id === station.id;
+  const format = [station.codec, station.bitrate ? `${station.bitrate} kb/s` : ""].filter(Boolean).join(" ");
+  const sub = [placeName(station.country), station.tags.slice(0, 3).join(", "), format].filter(Boolean).join(" · ");
+  return h(
+    "li",
+    { class: "row result station" + (on ? " playing" : ""), "data-station": station.id },
+    stationLogo(station),
+    h("div", { class: "text" },
+      h("div", { class: "title", title: station.name }, station.name),
+      h("div", { class: "sub" }, on ? h("span", { class: "tag" }, t("listening") + " · ") : null, sub),
+    ),
+    h("div", { class: "actions" },
+      iconButton("play", t("listen"), () => playStation(station), { "data-act": "listen" }),
+      iconButton("star", t(fav ? "unfavourite" : "favourite"), () => toggleFavourite(station), {
+        class: fav ? "icon star on" : "icon star",
+        "aria-pressed": String(fav),
+        "data-act": "favourite",
+      }),
+    ),
+  );
+}
+let popular = null;
+let popularLoading = false;
+async function loadPopular(country) {
+  if (popularLoading || !key) return;
+  popularLoading = true;
+  try {
+    const items = await api("/radio/search?" + new URLSearchParams({ country }));
+    popular = { country, items: items.filter(validStation).map(plainStation), at: Date.now() };
+  } catch (e) {
+    popular = { country, items: [], error: e.message, at: Date.now() };
+  } finally {
+    popularLoading = false;
+  }
+  if (state.filter === "radio" && view.kind === "welcome") renderResults();
+}
+function renderRadioHome(box) {
+  const country = homeCountry();
+  const recent = state.heard.filter((s) => !isFavourite(s.id));
+  box.append(
+    h("div", { class: "welcome" },
+      h("h3", {}, t("radioTitle")),
+      h("p", {}, t("radioText")),
+      h("h4", {}, t("genres")),
+      h("div", { class: "chips" }, GENRE_LIST[lang].map(([label, tag]) => h("button", { class: "chip", onclick: () => searchStations(tag) }, label))),
+    ),
+  );
+  const group = (title, stations) => box.append(h("h4", { class: "day" }, title), h("ol", { class: "list" }, stations.map(stationRow)));
+  if (state.stations.length) group(t("favouriteStations"), state.stations);
+  if (recent.length) group(t("recentStations"), recent);
+  const title = country ? t("popularIn", { place: placeName(country) }) : t("popularWorld");
+  // A failed attempt is tried again after half a minute.
+  if (popular?.country === country && (!popular.error || Date.now() - popular.at < 30000)) {
+    if (popular.error) box.append(h("h4", { class: "day" }, title), h("p", { class: "note error" }, popular.error));
+    else if (popular.items.length) group(title, popular.items);
+  } else {
+    box.append(h("h4", { class: "day" }, title), h("p", { class: "loading" }, t("searching")));
+    loadPopular(country);
+  }
+}
+async function searchStations(query) {
+  $("q").value = query;
+  view = { kind: "loading", query };
+  renderResults();
+  try {
+    const items = await api("/radio/search?" + new URLSearchParams({ q: query }));
+    if (view.query !== query) return;
+    view = { kind: "stations", query, items: items.filter(validStation).map(plainStation) };
+  } catch (e) {
+    if (view.query !== query) return;
+    view = { kind: "error", query, message: e.message };
+  }
+  renderResults();
+}
+function renderStations(box) {
+  box.append(
+    h("div", { class: "results-head" },
+      h("h3", {}, t("quote", { text: view.query })),
+      h("span", { class: "meta" }, count(view.items.length, "station")),
+    ),
+  );
+  if (!view.items.length) {
+    box.append(h("p", { class: "note" }, t("nothingFound")));
+    return;
+  }
+  box.append(h("ol", { class: "list" }, view.items.map(stationRow)));
+}
+function refreshStations() {
+  if (state.filter === "radio" && (view.kind === "stations" || view.kind === "welcome")) renderResults();
+}
+// The panel plays a station through the backend, which passes the stream on.
+const streamURL = (s) => "/radio/stream?" + new URLSearchParams({ key, url: s.station.url, id: s.stream, n: Date.now() });
+// On the receiver the player window plays it, so it reaches the usual MP3 stream.
+const radioPage = (s, paused) =>
+  location.origin +
+  "/radio.html?" +
+  new URLSearchParams({ key, url: s.station.url, id: s.stream, name: s.station.name, lang, n: Date.now(), ...(paused ? { paused: "1" } : {}) });
+function radioNow(station) {
+  return { item: { title: station.name, channel: t("radio") }, file: true, radio: true, time: 0, duration: 0, paused: false, started: Date.now(), song: "" };
+}
+// A YouTube piece interrupted by the radio comes back first in the queue.
+function setAside() {
+  if (session?.kind !== "video" || !now?.item) return;
+  const at = Math.floor(now.time || 0);
+  state.queue.unshift({ ...plain(now.item), uid: crypto.randomUUID(), ...(at > 5 ? { start: at } : {}) });
+}
+async function playStation(station) {
+  if (busy) return;
+  station = plainStation(station);
+  busy = true;
+  controls();
+  let s = null;
+  try {
+    const r = receiver();
+    if (session?.bridge && !session.local && !r.local) {
+      // The receiver keeps its stream; the player window switches to the station.
+      setAside();
+      s = session;
+      Object.assign(s, { kind: "radio", stream: crypto.randomUUID(), station });
+      now = radioNow(station);
+      refreshStations();
+      await bridge({ action: "load", session: s.id, url: radioPage(s) });
+    } else {
+      setAside();
+      if (session) await stopAll(null);
+      busy = true;
+      s = { kind: "radio", stream: crypto.randomUUID(), station, local: r.local, name: r.name };
+      session = s;
+      now = radioNow(station);
+      showNow();
+      refreshStations();
+      if (r.local) {
+        s.audio = new Audio(streamURL(s));
+        s.audio.onerror = () => session === s && !now?.paused && stopAll(t("radioFailed"), "error");
+        status(t("radioConnecting"));
+        await s.audio.play();
+        if (session === s) status(now.song ? "♪ " + now.song : t("radioSpeakers"), "on");
+      } else {
+        s.backend = await startRemote("live", null);
+        status(t("connecting"));
+        const answer = await bridge({ action: "start", id: s.backend, key, url: radioPage(s), name: r.name, local: false });
+        s.id = answer.id;
+        s.bridge = true;
+        watchBackend(s);
+      }
+    }
+    hear(station);
+    updateMedia();
+  } catch (e) {
+    // An error from the station may already have stopped it, with a better message.
+    if (session === s) {
+      if (s?.audio) {
+        s.audio.onerror = null;
+        s.audio.removeAttribute("src");
+        s.audio.load();
+      }
+      if (s?.bridge) await bridge({ action: "stop", session: s.id, message: "" }).catch(() => {});
+      else if (s?.backend) await api("/stop/" + s.backend).catch(() => {});
+      session = null;
+      now = null;
+      status(e.message, "error");
+    }
+  } finally {
+    busy = false;
+    connect();
+    changed();
+    showNow();
+    refreshStations();
+  }
+}
+function songChanged(title) {
+  if (!now?.radio) return;
+  now.song = title;
+  if (title) status("♪ " + title, "on");
+  updateMedia();
+  if (!title || !settings.notify || (!document.hidden && document.hasFocus())) return;
+  api("/notify", JSON.stringify({ id: "", title, channel: session.station.name, next: "" }), JSON_TYPE).catch(() => {});
+}
+function onRadioEvent(msg) {
+  if (session?.kind !== "radio" || msg.radio !== session.stream) return;
+  if (msg.error) stopAll(msg.error, "error");
+  else if (typeof msg.title === "string") songChanged(msg.title);
+}
+// The system media panel shows what the panel itself plays.
+function updateMedia() {
+  if (!navigator.mediaSession) return;
+  if (session?.kind !== "radio" || !session.audio) return;
+  const station = session.station;
+  navigator.mediaSession.metadata = new MediaMetadata({
+    title: now.song || station.name,
+    artist: now.song ? station.name : t("radio"),
+    album: "Salon",
+    artwork: station.favicon ? [{ src: station.favicon }] : [],
+  });
+}
 
 /* ---------- queue ---------- */
 function enqueue(items, where) {
@@ -618,7 +887,7 @@ function controls() {
   $("scan").disabled = !idle;
   $("devices").disabled = !idle;
   $("stop").disabled = !playing;
-  $("skip").disabled = !(playing && session.kind === "video");
+  $("skip").disabled = !(playing && (session.kind === "video" || (session.kind === "radio" && state.queue.length > 0)));
   $("prev").disabled = !(playing && session.kind === "video");
   $("show").disabled = !(playing && session.kind === "video");
   $("mp3").disabled = busy;
@@ -630,6 +899,22 @@ function controls() {
   $("playpause").setAttribute("aria-label", label);
 }
 function showNow() {
+  if (now?.radio) {
+    const station = session?.station;
+    $("nowTitle").textContent = now.item.title;
+    $("nowTitle").title = now.item.title;
+    $("cover").classList.add("radio");
+    $("cover").style.backgroundImage = station?.favicon ? `url(${JSON.stringify(station.favicon)})` : "";
+    const seek = $("seek");
+    seek.max = "0";
+    seek.value = "0";
+    seek.style.setProperty("--p", "0%");
+    seek.disabled = true;
+    $("elapsed").textContent = now.paused ? "—" : clock((Date.now() - now.started) / 1000);
+    $("remaining").textContent = t("live");
+    return;
+  }
+  $("cover").classList.remove("radio");
   const item = now?.item;
   $("nowTitle").textContent = item ? item.title : t("nothing");
   $("nowTitle").title = item?.title || "";
@@ -664,6 +949,17 @@ async function playNow(item) {
     changed();
     return;
   }
+  // From the radio on the receiver, the player window simply switches to YouTube.
+  if (session?.kind === "radio" && session.bridge) {
+    session.kind = "video";
+    delete session.station;
+    delete session.stream;
+    await load(entry);
+    status(t("onReceiver", { name: session.name || t("aReceiver") }), "on");
+    changed();
+    refreshStations();
+    return;
+  }
   busy = true;
   controls();
   try {
@@ -673,7 +969,7 @@ async function playNow(item) {
     const backend = r.local ? null : await startRemote("live", null);
     status(t(r.local ? "startingPlayer" : "connecting"));
     const answer = await bridge({ action: "start", id: backend, key, url: watchURL(entry.id, entry.start), name: r.name, local: r.local });
-    session = { kind: "video", id: answer.id, backend, local: r.local, name: r.name };
+    session = { kind: "video", id: answer.id, backend, local: r.local, name: r.name, bridge: true };
     begin(entry);
     if (backend) watchBackend(session);
     status(r.local ? t("onSpeakers") : t("onReceiver", { name: r.name || t("aReceiver") }), "on");
@@ -709,8 +1005,14 @@ function announce(entry) {
 function listen() {
   const events = new EventSource("/events?" + new URLSearchParams({ key }));
   events.onmessage = (e) => {
+    if (e.data.startsWith("{")) {
+      try {
+        onRadioEvent(JSON.parse(e.data));
+      } catch {}
+      return;
+    }
     if (e.data === "next" && session?.kind === "video") advance();
-    else if (e.data === "show" && session?.kind === "video") bridge({ action: "focus", session: session.id }).catch(() => {});
+    else if (e.data === "show" && session?.bridge) bridge({ action: "focus", session: session.id }).catch(() => {});
   };
 }
 async function load(entry) {
@@ -743,6 +1045,12 @@ async function previous() {
   changed();
 }
 async function advance() {
+  // From the radio, next goes back to the queue.
+  if (session?.kind === "radio") {
+    const next = state.queue.shift();
+    if (next) await playNow(next);
+    return;
+  }
   if (session?.kind !== "video") return;
   retire();
   const next = state.queue.shift();
@@ -756,10 +1064,14 @@ async function stopAll(message = t("stopped"), kind = "") {
   if (s) {
     clearInterval(s.poll);
     try {
-      if (s.kind === "video") await bridge({ action: "stop", session: s.id, message: "" });
+      if (s.bridge) await bridge({ action: "stop", session: s.id, message: "" });
       else if (s.audio) {
+        s.audio.onerror = null;
         s.audio.pause();
-        URL.revokeObjectURL(s.objectURL);
+        // Without its address the element lets go of a radio stream.
+        s.audio.removeAttribute("src");
+        s.audio.load();
+        if (s.objectURL) URL.revokeObjectURL(s.objectURL);
       } else if (s.backend) await api("/stop/" + s.backend);
     } catch (e) {
       if (message !== null) {
@@ -773,8 +1085,10 @@ async function stopAll(message = t("stopped"), kind = "") {
   if (message !== null) rememberNow();
   busy = false;
   if (message !== null) status(message, kind);
+  if (s?.kind === "radio" && navigator.mediaSession) navigator.mediaSession.metadata = null;
   showNow();
   controls();
+  if (s?.kind === "radio") refreshStations();
 }
 function watchBackend(s) {
   const since = Date.now();
@@ -787,7 +1101,14 @@ function watchBackend(s) {
       if (session !== s) return;
       if (result.failed) await stopAll(result.status, "error");
       else if (result.read)
-        status(s.kind === "file" ? t("fileReceived") : t("streamReceived", { name: s.name || t("aReceiver") }), "on");
+        status(
+          s.kind === "radio" && now?.song
+            ? "♪ " + now.song
+            : s.kind === "file"
+              ? t("fileReceived")
+              : t("streamReceived", { name: s.name || t("aReceiver") }),
+          "on",
+        );
       else if (Date.now() - since > 12000)
         status(t("notReceived"), "error");
       else status(result.status);
@@ -853,6 +1174,32 @@ async function togglePause() {
     return;
   }
   const pause = !now.paused;
+  if (session.kind === "radio") {
+    // A live stream starts afresh after a pause rather than lagging behind.
+    const s = session;
+    now.paused = pause;
+    try {
+      if (session.audio) {
+        if (pause) {
+          session.audio.pause();
+          session.audio.removeAttribute("src");
+          session.audio.load();
+        } else {
+          session.audio.src = streamURL(session);
+          await session.audio.play();
+        }
+      } else await bridge({ action: "load", session: session.id, url: radioPage(session, pause) });
+      if (!pause && session === s) now.started = Date.now();
+    } catch (e) {
+      // Stop during a slow start interrupts it; that is not an error.
+      if (session !== s) return;
+      now.paused = !pause;
+      status(e.message, "error");
+    }
+    controls();
+    showNow();
+    return;
+  }
   if (session.kind === "file") {
     if (!session.audio) return;
     if (pause) session.audio.pause();
@@ -893,7 +1240,7 @@ function connect() {
   });
 }
 function onPlayer(event) {
-  if (!session || session.kind !== "video" || event.id !== session.id) return;
+  if (!session?.bridge || event.id !== session.id) return;
   if (event.event === "stopped") {
     session = null;
     stopAll(event.message);
@@ -906,7 +1253,7 @@ function onPlayer(event) {
     else if (event.action === "stop") stopAll();
     return;
   }
-  if (!now || event.videoId !== now.item.id) return;
+  if (session.kind !== "video" || !now || event.videoId !== now.item.id) return;
   if (event.event === "ended") {
     if (now.ended) return;
     now.ended = true;
@@ -938,6 +1285,8 @@ setInterval(() => {
     lastProgress = Date.now();
   }
 }, 3000);
+// The time listened to the radio.
+setInterval(() => now?.radio && !now.paused && showNow(), 1000);
 // Keep the predicted start times current.
 setInterval(() => state.queue.length && renderQueue(), 30000);
 
@@ -957,12 +1306,21 @@ function setFilter(value) {
   state.filter = value;
   for (const button of document.querySelectorAll(".filters button"))
     button.setAttribute("aria-checked", String(button.dataset.filter === value));
+  const radio = value === "radio";
+  $("q").placeholder = t(radio ? "radioPlaceholder" : "searchPlaceholder");
+  $("q").setAttribute("aria-label", t(radio ? "radioLabel" : "searchLabel"));
 }
 for (const button of document.querySelectorAll(".filters button")) {
   button.addEventListener("click", () => {
+    const wasRadio = state.filter === "radio";
     setFilter(button.dataset.filter);
     persist();
-    if ($("q").value.trim()) search();
+    // A search for pieces means little to the radio directory, and back.
+    if (wasRadio !== (state.filter === "radio")) {
+      $("q").value = "";
+      view = { kind: "welcome" };
+      renderResults();
+    } else if ($("q").value.trim()) search();
   });
 }
 $("scan").onclick = scan;
@@ -1105,6 +1463,7 @@ if (navigator.mediaSession) {
   media.setActionHandler("play", () => session?.audio && now?.paused && togglePause());
   media.setActionHandler("pause", () => session?.audio && !now?.paused && togglePause());
   media.setActionHandler("stop", () => session && stopAll());
+  media.setActionHandler("nexttrack", () => session?.kind === "radio" && advance());
 }
 $("prefs").addEventListener("click", (e) => e.target === $("prefs") && $("prefs").close());
 document.addEventListener("keydown", (e) => {
@@ -1151,7 +1510,9 @@ fetch("/config")
     if (Array.isArray(saved.searches)) state.searches = saved.searches.filter((s) => typeof s === "string");
     state.repeat = !!saved.repeat;
     state.output = saved.output === "local" ? "local" : "receiver";
-    if (["", "long", "playlists"].includes(saved.filter)) setFilter(saved.filter);
+    if (["", "long", "playlists", "radio"].includes(saved.filter)) setFilter(saved.filter);
+    if (Array.isArray(saved.stations)) state.stations = saved.stations.filter(validStation).map(plainStation).slice(0, STATION_LIMIT);
+    if (Array.isArray(saved.heard)) state.heard = saved.heard.filter(validStation).map(plainStation).slice(0, 8);
     if (settings.restoreQueue && Array.isArray(saved.queue))
       state.queue = saved.queue.filter(validTrack).map((t) => ({ ...t, uid: t.uid || crypto.randomUUID() }));
     // The piece that was playing when Salon closed comes back first, from where it stopped.

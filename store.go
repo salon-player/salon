@@ -262,20 +262,25 @@ const (
 )
 
 func (s *store) cached(kind, key string, life time.Duration, fetch func() (Collection, error)) (Collection, error) {
+	// Links to single videos are cheap and may be placeholders when offline.
+	return cachedJSON(s, kind, key, life, fetch, func(c Collection) bool { return len(c.Items) > 0 && c.Source != "video" })
+}
+
+// cachedJSON keeps successful results that keep() accepts for life.
+func cachedJSON[T any](s *store, kind, key string, life time.Duration, fetch func() (T, error), keep func(T) bool) (T, error) {
 	if s == nil {
 		return fetch()
 	}
 	sum := sha256.Sum256([]byte(kind + "\x00" + lang() + "\x00" + key))
 	path := filepath.Join(s.results(), hex.EncodeToString(sum[:12])+".json")
 	if info, e := os.Stat(path); e == nil && time.Since(info.ModTime()) < life {
-		var c Collection
+		var c T
 		if p, e := os.ReadFile(path); e == nil && json.Unmarshal(p, &c) == nil {
 			return c, nil
 		}
 	}
 	c, e := fetch()
-	// Links to single videos are cheap and may be placeholders when offline.
-	if e == nil && len(c.Items) > 0 && c.Source != "video" {
+	if e == nil && keep(c) {
 		if os.MkdirAll(s.results(), 0700) == nil {
 			p, _ := json.Marshal(c)
 			s.save(path, p)

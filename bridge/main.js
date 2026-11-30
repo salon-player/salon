@@ -54,6 +54,16 @@ const validSource = (raw) => {
     return false;
   }
 };
+// Internet radio plays in Salon's own radio page, served by the backend next
+// to the panel, so the player window carries it to the receiver like YouTube.
+const validRadio = (raw, origin) => {
+  try {
+    const u = new URL(raw);
+    return u.origin === origin && u.pathname === "/radio.html";
+  } catch {
+    return false;
+  }
+};
 
 // Panels listening for player events. A port closes when the worker sleeps;
 // the panel then connects again.
@@ -115,14 +125,14 @@ async function declineCookies() {
 }
 
 async function start(msg, sender) {
+  const origin = isPanel(sender.url) ? new URL(sender.url).origin : "";
   if (
-    !isPanel(sender.url) ||
+    !origin ||
     !sender.tab?.id ||
-    !validSource(msg.url) ||
+    !(validSource(msg.url) || validRadio(msg.url, origin)) ||
     (!msg.local && !/^[0-9a-f]{48}$/.test(msg.id))
   )
     throw Error(say(msg.lang, "badSession"));
-  const origin = new URL(sender.url).origin;
   if (msg.local) {
     const config = await fetch(origin + "/config").then((r) => r.json());
     if (config.key !== msg.key) throw Error(say(msg.lang, "badPanel"));
@@ -232,7 +242,8 @@ async function command(msg, sender) {
     throw Error(say(msg.lang, "expired"));
   switch (msg.action) {
     case "load":
-      if (!validSource(msg.url)) throw Error(say(msg.lang, "badTrack"));
+      if (!validSource(msg.url) && !validRadio(msg.url, s.origin))
+        throw Error(say(msg.lang, "badTrack"));
       await chrome.tabs.update(s.tab, { url: msg.url });
       return { ok: true };
     case "control":

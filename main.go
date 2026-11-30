@@ -359,6 +359,10 @@ func (a *app) handler() http.Handler {
 		}
 		jsonReply(w, c)
 	})
+	mux.HandleFunc("POST /radio/search", a.radioSearch)
+	// The panel's audio element and the player window read stations through
+	// this address; the key comes in the query, as an audio element sends no headers.
+	mux.HandleFunc("GET /radio/stream", a.radioStream)
 	mux.HandleFunc("POST /devices", func(w http.ResponseWriter, r *http.Request) { jsonReply(w, discover()) })
 	mux.HandleFunc("POST /start", func(w http.ResponseWriter, r *http.Request) {
 		var target Receiver

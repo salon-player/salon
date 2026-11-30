@@ -2,6 +2,25 @@
 // Interface texts. LANG comes from /lang.js, chosen by the backend from the system language.
 const STRINGS = {
   pl: {
+    radio: "Radio",
+    radioPlaceholder: "Nazwa stacji, miasto albo gatunek",
+    radioLabel: "Szukaj stacji radiowej po nazwie, mieście albo gatunku",
+    radioTitle: "Radio internetowe",
+    radioText: "Tysiące stacji z otwartego katalogu radio-browser.info. Słuchaj na głośnikach laptopa albo na amplitunerze.",
+    favouriteStations: "Ulubione stacje",
+    recentStations: "Ostatnio słuchane",
+    genres: "Gatunki",
+    popularIn: "Popularne: {place}",
+    popularWorld: "Popularne na świecie",
+    listen: "Słuchaj",
+    favourite: "Dodaj do ulubionych",
+    unfavourite: "Usuń z ulubionych",
+    listening: "słuchasz",
+    live: "na żywo",
+    radioConnecting: "Łączenie ze stacją…",
+    radioSpeakers: "Radio na głośnikach laptopa",
+    radioFailed: "Nie udało się odtworzyć stacji.",
+    radioPrivacy: "Stacje radiowe",
     device: "Muzyka do amplitunera Yamaha",
     output: "Wyjście",
     speakers: "Głośniki laptopa",
@@ -155,6 +174,25 @@ const STRINGS = {
     notifyHint: "Powiadomienie systemowe, gdy nowy utwór zaczyna grać, a okno Salonu jest w tle. Odtwarzaniem można też sterować z panelu multimediów systemu i klawiszami multimedialnymi.",
   },
   en: {
+    radio: "Radio",
+    radioPlaceholder: "Station name, city or genre",
+    radioLabel: "Search for a radio station by name, city or genre",
+    radioTitle: "Internet radio",
+    radioText: "Thousands of stations from the open radio-browser.info directory. Listen on the laptop speakers or the receiver.",
+    favouriteStations: "Favourite stations",
+    recentStations: "Recently heard",
+    genres: "Genres",
+    popularIn: "Popular in {place}",
+    popularWorld: "Popular worldwide",
+    listen: "Listen",
+    favourite: "Add to favourites",
+    unfavourite: "Remove from favourites",
+    listening: "playing",
+    live: "live",
+    radioConnecting: "Connecting to the station…",
+    radioSpeakers: "Radio on the laptop speakers",
+    radioFailed: "Could not play the station.",
+    radioPrivacy: "Radio stations",
     device: "Music for your Yamaha receiver",
     output: "Output",
     speakers: "Laptop speakers",
@@ -313,8 +351,13 @@ const SUGGESTION_LIST = {
   en: ["Chopin nocturnes", "Bach cello suites", "Arvo Pärt Spiegel im Spiegel", "Debussy Clair de lune", "Górecki Symphony No. 3", "Keith Jarrett The Köln Concert", "Satie Gymnopédies", "Max Richter Vivaldi Recomposed"],
 };
 const PLURALS = {
-  pl: { track: ["utwór", "utwory", "utworów"], channel: ["kanał", "kanały", "kanałów"] },
-  en: { track: ["track", "tracks"], channel: ["channel", "channels"] },
+  pl: { track: ["utwór", "utwory", "utworów"], channel: ["kanał", "kanały", "kanałów"], station: ["stacja", "stacje", "stacji"] },
+  en: { track: ["track", "tracks"], channel: ["channel", "channels"], station: ["station", "stations"] },
+};
+// Genres for internet radio: the label, and the tag searched in the directory.
+const GENRE_LIST = {
+  pl: [["Muzyka klasyczna", "classical"], ["Jazz", "jazz"], ["Chillout", "chillout"], ["Ambient", "ambient"], ["Folk", "folk"], ["Rock", "rock"], ["Pop", "pop"], ["Wiadomości", "news"]],
+  en: [["Classical", "classical"], ["Jazz", "jazz"], ["Chillout", "chillout"], ["Ambient", "ambient"], ["Folk", "folk"], ["Rock", "rock"], ["Pop", "pop"], ["News", "news"]],
 };
 const lang = typeof LANG === "string" && STRINGS[LANG] ? LANG : /^pl\b/i.test(navigator.language) ? "pl" : "en";
 document.documentElement.lang = lang;
